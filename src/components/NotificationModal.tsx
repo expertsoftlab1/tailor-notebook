@@ -1,0 +1,484 @@
+import { useMemo, useState } from 'react';
+import { Bell, Download, MessageCircle, X } from 'lucide-react';
+import { Translations } from '../i18n';
+import { Customer, Order, UserProfile } from '../types';
+
+export type NotificationKind =
+  | 'newOrder'
+  | 'orderReady'
+  | 'pendingPayment'
+  | 'thankYou';
+
+interface NotificationModalProps {
+  t: Translations;
+  profile: UserProfile;
+  customer: Customer;
+  orders: Order[];
+  initialKind?: NotificationKind;
+  onClose: () => void;
+}
+
+interface NotificationMeta {
+  eyebrow: string;
+  enText: string;
+  urText: string;
+  badge: string;
+  badgeClass: string;
+  badgeBgHex: string;
+  badgeTextHex: string;
+}
+
+function buildWhatsAppNumber(rawPhone: string): string {
+  const cleaned = rawPhone.replace(/[^\d+]/g, '');
+  if (cleaned.startsWith('+')) return cleaned.slice(1);
+  if (cleaned.startsWith('00')) return cleaned.slice(2);
+  return cleaned;
+}
+
+export function NotificationModal({
+  t,
+  profile,
+  customer,
+  orders,
+  initialKind = 'newOrder',
+  onClose,
+}: NotificationModalProps) {
+  const defaultPendingBalance = useMemo(() => {
+    const customerOrders = orders.filter(
+      (o) => o.customerId === customer.id && o.status !== 'delivered',
+    );
+    const totalBalance = customerOrders.reduce(
+      (sum, o) => sum + Math.max(0, o.totalAmount - o.advancePaid),
+      0,
+    );
+    return totalBalance > 0 ? String(totalBalance) : '';
+  }, [orders, customer.id]);
+
+  const [selectedKind, setSelectedKind] = useState<NotificationKind>(initialKind);
+  const [readyPendingAmount, setReadyPendingAmount] = useState(defaultPendingBalance);
+  const [pendingPaymentAmount, setPendingPaymentAmount] = useState(defaultPendingBalance);
+
+  const serial = customer.serialNumber || String(customer.customerNumber);
+  const shopName = profile.shopName || 'Expert Tailor NoteBook';
+  const shopSubName = (profile.shopSubName || '').trim();
+  const shopPhone = profile.phone || '+92 XXX XXXXXXX';
+  const shopInitial = (shopName.trim()[0] || 'E').toUpperCase();
+  const todayStr = new Date().toLocaleDateString('en-GB');
+
+  const getMeta = (kind: NotificationKind): NotificationMeta => {
+    switch (kind) {
+      case 'newOrder':
+        return {
+          eyebrow: 'ORDER CONFIRMED',
+          enText: 'Thank you for your order!',
+          urText: 'آپ کے آرڈر کا شکریہ!',
+          badge: 'CONFIRMED',
+          badgeClass: 'bg-emerald-100 text-emerald-700',
+          badgeBgHex: '#D1FAE5',
+          badgeTextHex: '#047857',
+        };
+      case 'orderReady':
+        return {
+          eyebrow: 'ORDER READY',
+          enText: readyPendingAmount.trim()
+            ? `Your order is ready! Pending Amount: ${readyPendingAmount.trim()}`
+            : 'Your order is ready for pickup!',
+          urText: readyPendingAmount.trim()
+            ? `آپ کا آرڈر تیار ہے! بقایا رقم: ${readyPendingAmount.trim()}`
+            : 'آپ کا آرڈر تیار ہے، تشریف لا کر وصول کر لیں!',
+          badge: 'READY',
+          badgeClass: 'bg-sky-100 text-sky-800',
+          badgeBgHex: '#E0F2FE',
+          badgeTextHex: '#075985',
+        };
+      case 'pendingPayment':
+        return {
+          eyebrow: 'PAYMENT REMINDER',
+          enText: pendingPaymentAmount.trim()
+            ? `Reminder: Your pending payment is ${pendingPaymentAmount.trim()}.`
+            : 'Reminder: Your order payment is pending.',
+          urText: pendingPaymentAmount.trim()
+            ? `یاددہانی: آپ کی بقایا رقم ${pendingPaymentAmount.trim()} واجب الادا ہے۔`
+            : 'یاددہانی: آپ کی ادائیگی باقی ہے۔',
+          badge: 'PENDING PAYMENT',
+          badgeClass: 'bg-amber-100 text-amber-800',
+          badgeBgHex: '#FEF3C7',
+          badgeTextHex: '#92400E',
+        };
+      case 'thankYou':
+        return {
+          eyebrow: 'THANK YOU',
+          enText: 'Thank you for choosing us! We appreciate your trust.',
+          urText: 'ہماری خدمات منتخب کرنے کا بے حد شکریہ!',
+          badge: 'COMPLETED',
+          badgeClass: 'bg-indigo-100 text-[#2E3A78]',
+          badgeBgHex: '#E0E7FF',
+          badgeTextHex: '#2E3A78',
+        };
+    }
+  };
+
+  const buildWhatsAppHref = (kind: NotificationKind): string => {
+    const meta = getMeta(kind);
+    const lines = [
+      `*${shopName}*`,
+      shopSubName ? shopSubName : '',
+      `Serial #${serial} · ${customer.name}`,
+      ``,
+      meta.enText,
+      meta.urText,
+      ``,
+      `Date: ${todayStr}`,
+      shopPhone ? `Contact: ${shopPhone}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const digits = buildWhatsAppNumber(customer.phone || '');
+    const encoded = encodeURIComponent(lines);
+    return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  };
+
+  const handleDownloadCard = (kind: NotificationKind) => {
+    setSelectedKind(kind);
+    const meta = getMeta(kind);
+    const subOffset = shopSubName ? 32 : 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 880 + subOffset;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Background
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Header Business Box
+    ctx.fillStyle = '#F3F6FD';
+    ctx.beginPath();
+    ctx.roundRect(48, 48, 624, 210 + subOffset, 28);
+    ctx.fill();
+
+    // Monogram mark
+    ctx.fillStyle = '#2E3A78';
+    ctx.beginPath();
+    ctx.roundRect(316, 78, 88, 88, 22);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(shopInitial, 360, 136);
+
+    // Shop Name, Sub Shop Name & Phone
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(shopName.slice(0, 32), 360, 206);
+    if (shopSubName) {
+      ctx.fillStyle = '#2E3A78';
+      ctx.font = 'bold 22px "Noto Sans Arabic", sans-serif';
+      ctx.fillText(shopSubName.slice(0, 44), 360, 238);
+    }
+    ctx.fillStyle = '#64748B';
+    ctx.font = '20px sans-serif';
+    ctx.fillText(shopPhone, 360, 236 + subOffset);
+
+    // Divider
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 298 + subOffset);
+    ctx.lineTo(672, 298 + subOffset);
+    ctx.stroke();
+
+    // Eyebrow
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(meta.eyebrow, 360, 360 + subOffset);
+
+    // Greeting
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 38px sans-serif';
+    ctx.fillText(`Dear ${customer.name.slice(0, 24)}`, 360, 426 + subOffset);
+
+    // Serial
+    ctx.fillStyle = '#64748B';
+    ctx.font = '20px monospace';
+    ctx.fillText(`Serial #${serial}`, 360, 466 + subOffset);
+
+    // English Message
+    ctx.fillStyle = '#334155';
+    ctx.font = '24px sans-serif';
+    ctx.fillText(meta.enText.slice(0, 48), 360, 536 + subOffset);
+
+    // Urdu Message
+    ctx.fillStyle = '#2563EB';
+    ctx.font = '28px "Noto Sans Arabic", sans-serif';
+    ctx.fillText(meta.urText, 360, 594 + subOffset);
+
+    // Footer Date & Status
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#475569';
+    ctx.font = '22px sans-serif';
+    ctx.fillText(`Date: ${todayStr}`, 56, 720 + subOffset);
+    ctx.fillText('Status:', 56, 780 + subOffset);
+
+    // Status Pill
+    ctx.fillStyle = meta.badgeBgHex;
+    ctx.beginPath();
+    ctx.roundRect(450, 748 + subOffset, 214, 44, 22);
+    ctx.fill();
+    ctx.fillStyle = meta.badgeTextHex;
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(meta.badge, 557, 777 + subOffset);
+
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${customer.name.replace(/\s+/g, '_')}-${kind}.png`;
+    a.click();
+  };
+
+  const activeMeta = getMeta(selectedKind);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white w-full sm:max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-3xl shadow-xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Bell className="w-5 h-5 text-[#2E3A78] shrink-0" />
+            <h3 className="text-lg font-bold text-slate-900 truncate">{t.notify.title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-5">
+          <p className="text-sm text-slate-600">{t.notify.subtitle}</p>
+
+          {/* 4 Notification Rows */}
+          <div className="space-y-2.5">
+            {/* Row 1: New Order Confirmation */}
+            <div
+              onClick={() => setSelectedKind('newOrder')}
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                selectedKind === 'newOrder'
+                  ? 'border-[#2E3A78] bg-indigo-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-sm font-medium text-slate-800">{t.notify.newOrder}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownloadCard('newOrder');
+                  }}
+                  aria-label="Download card"
+                  className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+                <a
+                  href={buildWhatsAppHref('newOrder')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="Send via WhatsApp"
+                  className="w-9 h-9 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+
+            {/* Row 2: Order Ready + Pending Amount input */}
+            <div
+              onClick={() => setSelectedKind('orderReady')}
+              className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                selectedKind === 'orderReady'
+                  ? 'border-[#2E3A78] bg-indigo-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-sm font-medium text-slate-800 whitespace-nowrap">
+                {t.notify.orderReady}
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={readyPendingAmount}
+                onFocus={() => setSelectedKind('orderReady')}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setReadyPendingAmount(e.target.value)}
+                placeholder={t.notify.pendingAmount}
+                className="flex-1 min-w-[72px] max-w-[132px] min-h-[36px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+              />
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownloadCard('orderReady');
+                  }}
+                  aria-label="Download card"
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+                <a
+                  href={buildWhatsAppHref('orderReady')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="Send via WhatsApp"
+                  className="w-8 h-8 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+
+            {/* Row 3: Pending Payment + Amount input */}
+            <div
+              onClick={() => setSelectedKind('pendingPayment')}
+              className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                selectedKind === 'pendingPayment'
+                  ? 'border-[#2E3A78] bg-indigo-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-sm font-medium text-slate-800 whitespace-nowrap">
+                {t.notify.pendingPayment}
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pendingPaymentAmount}
+                onFocus={() => setSelectedKind('pendingPayment')}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setPendingPaymentAmount(e.target.value)}
+                placeholder={t.notify.amount}
+                className="flex-1 min-w-[72px] max-w-[132px] min-h-[36px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+              />
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownloadCard('pendingPayment');
+                  }}
+                  aria-label="Download card"
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+                <a
+                  href={buildWhatsAppHref('pendingPayment')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="Send via WhatsApp"
+                  className="w-8 h-8 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+
+            {/* Row 4: Thank You For Order */}
+            <div
+              onClick={() => setSelectedKind('thankYou')}
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                selectedKind === 'thankYou'
+                  ? 'border-[#2E3A78] bg-indigo-50/40'
+                  : 'border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-sm font-medium text-slate-800">{t.notify.thankYou}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownloadCard('thankYou');
+                  }}
+                  aria-label="Download card"
+                  className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+                <a
+                  href={buildWhatsAppHref('thankYou')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="Send via WhatsApp"
+                  className="w-9 h-9 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Preview Card matching screenshots */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4 shadow-xs">
+            <div className="rounded-2xl bg-[#f4f7fc] p-4 flex flex-col items-center text-center gap-1.5">
+              <div className="w-11 h-11 rounded-xl bg-[#2E3A78] text-white font-display font-bold text-xl flex items-center justify-center shadow-xs">
+                {shopInitial}
+              </div>
+              <p className="text-base font-bold text-slate-900 mt-1">{shopName}</p>
+              {shopSubName && (
+                <p className="text-xs font-semibold text-[#2E3A78]">{shopSubName}</p>
+              )}
+              <p className="text-xs text-slate-500 tabular-nums">{shopPhone}</p>
+            </div>
+
+            <div className="border-t border-slate-200 pt-4 text-center space-y-2">
+              <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                {activeMeta.eyebrow}
+              </p>
+              <h4 className="text-xl font-bold text-slate-900">Dear {customer.name}</h4>
+              <p className="text-xs text-slate-500 font-mono tabular-nums">Serial #{serial}</p>
+              <p className="text-sm text-slate-700">{activeMeta.enText}</p>
+              <p dir="rtl" className="text-base font-medium text-blue-600">
+                {activeMeta.urText}
+              </p>
+            </div>
+
+            <div className="pt-2 space-y-2 text-xs text-slate-600">
+              <div className="flex items-center justify-between">
+                <span>Date:</span>
+                <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                  {todayStr}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Status:</span>
+                <span
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide ${activeMeta.badgeClass}`}
+                >
+                  {activeMeta.badge}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,674 @@
+import { User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  increment,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  AVATAR_COLORS,
+  Customer,
+  DailyScheduleEntry,
+  EMPTY_MEASUREMENTS,
+  EMPTY_STYLE_FLAGS,
+  EMPTY_STYLE_OPTIONS,
+  LIMITS,
+  LanguageCode,
+  MEASUREMENT_KEYS,
+  MeasurementUnit,
+  Measurements,
+  Order,
+  OrderStatus,
+  STYLE_FLAG_KEYS,
+  StyleFlags,
+  StyleOptions,
+  UserProfile,
+} from '../types';
+
+function clampStr(val: string | undefined | null, maxLen: number): string {
+  if (!val) return '';
+  return String(val).trim().slice(0, maxLen);
+}
+
+function sanitizeMeasurements(m: Partial<Measurements>): Measurements {
+  const result = { ...EMPTY_MEASUREMENTS };
+  for (const key of MEASUREMENT_KEYS) {
+    result[key] = clampStr(m[key], LIMITS.MEASURE_VAL);
+  }
+  return result;
+}
+
+function sanitizeStyleFlags(f: Partial<StyleFlags>): StyleFlags {
+  const result = { ...EMPTY_STYLE_FLAGS };
+  for (const key of STYLE_FLAG_KEYS) {
+    result[key] = Boolean(f[key]);
+  }
+  return result;
+}
+
+function sanitizeStyleOptions(o: Partial<StyleOptions>): StyleOptions {
+  const gala = o.typeOfGala === 'Collar' || o.typeOfGala === 'Baan' ? o.typeOfGala : '';
+  const ghara = o.typeOfGhara === 'Round' || o.typeOfGhara === 'Choras' ? o.typeOfGhara : '';
+  const shalwar =
+    o.typeOfShalwar === 'Shalwar Simple' || o.typeOfShalwar === 'Shalwar Trouser'
+      ? o.typeOfShalwar
+      : '';
+  const button = o.buttonType === 'Simple' || o.buttonType === 'Stylish' ? o.buttonType : '';
+  const pockets =
+    o.sidePockets === 'One' || o.sidePockets === 'Two' || o.sidePockets === 'No Pocket'
+      ? o.sidePockets
+      : '';
+  const frontPocket = o.frontPocket === 'Yes' || o.frontPocket === 'No' ? o.frontPocket : '';
+  const shalwarPocket =
+    o.shalwarPocket === 'Yes' || o.shalwarPocket === 'No' ? o.shalwarPocket : '';
+  const typeOfStitch =
+    o.typeOfStitch === 'Single Stitch' || o.typeOfStitch === 'Double Stitch'
+      ? o.typeOfStitch
+      : '';
+  const typeOfPancha =
+    o.typeOfPancha === 'Simple' ||
+    o.typeOfPancha === 'Jali' ||
+    o.typeOfPancha === 'Kanta' ||
+    o.typeOfPancha === 'Jali + Kanta'
+      ? o.typeOfPancha
+      : '';
+
+  return {
+    typeOfGala: gala,
+    typeOfGhara: ghara,
+    typeOfShalwar: shalwar,
+    buttonType: button,
+    sidePockets: pockets,
+    frontPocket,
+    shalwarPocket,
+    typeOfStitch,
+    typeOfPancha,
+  };
+}
+
+function makeDocId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+function getProfileCacheKey(uid: string): string {
+  return `tailor_profile_cache_${uid}`;
+}
+
+function saveCachedProfile(uid: string, profile: UserProfile): void {
+  try {
+    const clean = { ...profile };
+    delete clean.createdAt;
+    delete clean.updatedAt;
+    localStorage.setItem(getProfileCacheKey(uid), JSON.stringify(clean));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadCachedProfile(uid: string): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(getProfileCacheKey(uid));
+    if (!raw) return null;
+    return JSON.parse(raw) as UserProfile;
+  } catch {
+    return null;
+  }
+}
+
+function isOfflineError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const code = (error as { code?: string })?.code;
+  return (
+    (typeof navigator !== 'undefined' && !navigator.onLine) ||
+    code === 'unavailable' ||
+    msg.includes('offline') ||
+    msg.includes('unavailable')
+  );
+}
+
+async function awaitMutation<T>(promise: Promise<T>): Promise<T | undefined> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    promise.catch(() => {});
+    await Promise.race([
+      promise,
+      new Promise<void>((resolve) => setTimeout(resolve, 250)),
+    ]);
+    return undefined;
+  }
+  return await promise;
+}
+
+export async function ensureUserProfile(user: User): Promise<UserProfile> {
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  const fallbackProfile: UserProfile = {
+    uid: user.uid,
+    email: clampStr(user.email, 254),
+    displayName: clampStr(user.displayName || user.email?.split('@')[0] || 'Master Tailor', LIMITS.DISPLAY_NAME),
+    shopName: 'Expert Tailor NoteBook',
+    shopSubName: '',
+    phone: '',
+    language: 'en' as LanguageCode,
+    unit: 'in' as MeasurementUnit,
+    keepScreenOn: false,
+    dailySuitLimit: 4,
+    nextCustomerSeq: 1,
+    nextOrderSeq: 1,
+    lastBackupAt: '',
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const existing = snap.data() as UserProfile;
+      saveCachedProfile(user.uid, existing);
+      return existing;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return loadCachedProfile(user.uid) || fallbackProfile;
+    }
+    const newProfile = {
+      ...fallbackProfile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(ref, newProfile);
+    const createdSnap = await getDoc(ref);
+    const resolved = (createdSnap.exists() ? createdSnap.data() : fallbackProfile) as UserProfile;
+    saveCachedProfile(user.uid, resolved);
+    return resolved;
+  } catch (error) {
+    if (isOfflineError(error)) {
+      return loadCachedProfile(user.uid) || fallbackProfile;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeUserProfile(
+  uid: string,
+  onData: (profile: UserProfile | null) => void,
+  onError: (err: Error) => void,
+) {
+  const path = `users/${uid}`;
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as UserProfile;
+        saveCachedProfile(uid, data);
+        onData(data);
+      } else {
+        onData(null);
+      }
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    },
+  );
+}
+
+export async function updateUserProfileInfo(
+  uid: string,
+  data: { displayName: string; shopName: string; shopSubName: string; phone: string },
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid), {
+        displayName: clampStr(data.displayName, LIMITS.DISPLAY_NAME) || 'Master Tailor',
+        shopName: clampStr(data.shopName, LIMITS.SHOP_NAME) || 'Expert Tailor NoteBook',
+        shopSubName: clampStr(data.shopSubName, LIMITS.SHOP_SUB_NAME),
+        phone: clampStr(data.phone, LIMITS.PHONE),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserPreferences(
+  uid: string,
+  prefs: { language: LanguageCode; unit: MeasurementUnit; keepScreenOn: boolean },
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid), {
+        language: prefs.language === 'ur' ? 'ur' : 'en',
+        unit: prefs.unit === 'cm' ? 'cm' : 'in',
+        keepScreenOn: Boolean(prefs.keepScreenOn),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function touchLastBackup(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid), {
+        lastBackupAt: new Date().toISOString().slice(0, 64),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateDailySuitLimit(uid: string, limitVal: number): Promise<void> {
+  const path = `users/${uid}`;
+  const cleanLimit = Math.max(1, Math.min(50, Math.floor(Number(limitVal) || 4)));
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid), {
+        dailySuitLimit: cleanLimit,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeCustomers(
+  uid: string,
+  onData: (customers: Customer[]) => void,
+  onError: (err: Error) => void,
+) {
+  const path = `users/${uid}/customers`;
+  const q = query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: Customer[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Customer, 'id'>),
+      }));
+      items.sort((a, b) => (b.customerNumber || 0) - (a.customerNumber || 0));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    },
+  );
+}
+
+export interface CustomerFormInput {
+  serialNumber: string;
+  name: string;
+  nick: string;
+  address: string;
+  phone: string;
+  avatarColor: string;
+  measurements: Measurements;
+  styleFlags: StyleFlags;
+  styleOptions: StyleOptions;
+  extraInfo: string;
+}
+
+export async function createCustomer(
+  uid: string,
+  customerNumber: number,
+  input: CustomerFormInput,
+): Promise<string> {
+  const id = makeDocId('cust');
+  const path = `users/${uid}/customers/${id}`;
+  const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
+    ? input.avatarColor
+    : AVATAR_COLORS[0];
+
+  try {
+    const batch = writeBatch(db);
+    const customerRef = doc(db, 'users', uid, 'customers', id);
+    const userRef = doc(db, 'users', uid);
+
+    batch.set(customerRef, {
+      ownerId: uid,
+      customerNumber: Math.max(1, Math.floor(customerNumber)),
+      serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(customerNumber),
+      name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
+      nick: clampStr(input.nick, LIMITS.NICK),
+      address: clampStr(input.address, LIMITS.ADDRESS),
+      phone: clampStr(input.phone, LIMITS.PHONE),
+      avatarColor: validColor,
+      measurements: sanitizeMeasurements(input.measurements),
+      styleFlags: sanitizeStyleFlags(input.styleFlags),
+      styleOptions: sanitizeStyleOptions(input.styleOptions),
+      extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.update(userRef, {
+      nextCustomerSeq: increment(1),
+      lastBackupAt: new Date().toISOString().slice(0, 64),
+      updatedAt: serverTimestamp(),
+    });
+
+    await awaitMutation(batch.commit());
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCustomer(
+  uid: string,
+  customerId: string,
+  input: CustomerFormInput,
+): Promise<void> {
+  const path = `users/${uid}/customers/${customerId}`;
+  const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
+    ? input.avatarColor
+    : AVATAR_COLORS[0];
+
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid, 'customers', customerId), {
+        serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER),
+        name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
+        nick: clampStr(input.nick, LIMITS.NICK),
+        address: clampStr(input.address, LIMITS.ADDRESS),
+        phone: clampStr(input.phone, LIMITS.PHONE),
+        avatarColor: validColor,
+        measurements: sanitizeMeasurements(input.measurements),
+        styleFlags: sanitizeStyleFlags(input.styleFlags),
+        styleOptions: sanitizeStyleOptions(input.styleOptions),
+        extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCustomer(uid: string, customerId: string): Promise<void> {
+  const path = `users/${uid}/customers/${customerId}`;
+  try {
+    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'customers', customerId)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeOrders(
+  uid: string,
+  onData: (orders: Order[]) => void,
+  onError: (err: Error) => void,
+) {
+  const path = `users/${uid}/orders`;
+  const q = query(collection(db, 'users', uid, 'orders'), where('ownerId', '==', uid), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: Order[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Order, 'id'>),
+      }));
+      items.sort((a, b) => (b.orderNumber || 0) - (a.orderNumber || 0));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    },
+  );
+}
+
+export interface OrderFormInput {
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  garmentType: string;
+  suitCount: number;
+  totalAmount: number;
+  advancePaid: number;
+  status: OrderStatus;
+  deliveryDate: string;
+  notes: string;
+}
+
+export async function createOrder(
+  uid: string,
+  orderNumber: number,
+  input: OrderFormInput,
+): Promise<string> {
+  const id = makeDocId('ord');
+  const path = `users/${uid}/orders/${id}`;
+  const total = Math.max(0, Math.min(10000000, Number(input.totalAmount) || 0));
+  const advance = Math.max(0, Math.min(total, Number(input.advancePaid) || 0));
+  const suits = Math.max(1, Math.min(100, Math.floor(Number(input.suitCount) || 1)));
+
+  try {
+    const batch = writeBatch(db);
+    const orderRef = doc(db, 'users', uid, 'orders', id);
+    const userRef = doc(db, 'users', uid);
+
+    batch.set(orderRef, {
+      ownerId: uid,
+      orderNumber: Math.max(1, Math.floor(orderNumber)),
+      customerId: input.customerId,
+      customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+      customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
+      garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
+      suitCount: suits,
+      totalAmount: total,
+      advancePaid: advance,
+      status: input.status,
+      deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
+      notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.update(userRef, {
+      nextOrderSeq: increment(1),
+      lastBackupAt: new Date().toISOString().slice(0, 64),
+      updatedAt: serverTimestamp(),
+    });
+
+    await awaitMutation(batch.commit());
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateOrder(
+  uid: string,
+  orderId: string,
+  input: Omit<OrderFormInput, 'customerId'>,
+): Promise<void> {
+  const path = `users/${uid}/orders/${orderId}`;
+  const total = Math.max(0, Math.min(10000000, Number(input.totalAmount) || 0));
+  const advance = Math.max(0, Math.min(total, Number(input.advancePaid) || 0));
+  const suits = Math.max(1, Math.min(100, Math.floor(Number(input.suitCount) || 1)));
+
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid, 'orders', orderId), {
+        customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+        customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
+        garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
+        suitCount: suits,
+        totalAmount: total,
+        advancePaid: advance,
+        status: input.status,
+        deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
+        notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateOrderStatus(
+  uid: string,
+  orderId: string,
+  status: OrderStatus,
+): Promise<void> {
+  const path = `users/${uid}/orders/${orderId}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid, 'orders', orderId), {
+        status,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteOrder(uid: string, orderId: string): Promise<void> {
+  const path = `users/${uid}/orders/${orderId}`;
+  try {
+    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'orders', orderId)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeDailySchedule(
+  uid: string,
+  onData: (entries: DailyScheduleEntry[]) => void,
+  onError: (err: Error) => void,
+) {
+  const path = `users/${uid}/dailySchedule`;
+  const q = query(collection(db, 'users', uid, 'dailySchedule'), where('ownerId', '==', uid), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: DailyScheduleEntry[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<DailyScheduleEntry, 'id'>),
+      }));
+      items.sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        const aSec = a.createdAt?.seconds || 0;
+        const bSec = b.createdAt?.seconds || 0;
+        return aSec - bSec;
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    },
+  );
+}
+
+export async function createDailyScheduleBatch(
+  uid: string,
+  segments: { date: string; suitCount: number }[],
+  customerName: string,
+  notes: string,
+): Promise<void> {
+  const path = `users/${uid}/dailySchedule`;
+  const cleanName = clampStr(customerName, LIMITS.CUSTOMER_NAME);
+  const cleanNotes = clampStr(notes, LIMITS.SCHEDULE_NOTES);
+  if (!cleanName || segments.length === 0) return;
+
+  try {
+    const batch = writeBatch(db);
+    for (const seg of segments) {
+      const id = makeDocId('sch');
+      const count = Math.max(1, Math.min(50, Math.floor(seg.suitCount)));
+      batch.set(doc(db, 'users', uid, 'dailySchedule', id), {
+        ownerId: uid,
+        date: seg.date,
+        customerName: cleanName,
+        suitCount: count,
+        completed: false,
+        notes: cleanNotes,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await awaitMutation(batch.commit());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function toggleDailyScheduleCompleted(
+  uid: string,
+  entryId: string,
+  completed: boolean,
+): Promise<void> {
+  const path = `users/${uid}/dailySchedule/${entryId}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid, 'dailySchedule', entryId), {
+        completed: Boolean(completed),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateDailyScheduleEntry(
+  uid: string,
+  entryId: string,
+  input: { date: string; customerName: string; suitCount: number; notes: string },
+): Promise<void> {
+  const path = `users/${uid}/dailySchedule/${entryId}`;
+  try {
+    await awaitMutation(
+      updateDoc(doc(db, 'users', uid, 'dailySchedule', entryId), {
+        date: input.date,
+        customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+        suitCount: Math.max(1, Math.min(50, Math.floor(Number(input.suitCount) || 1))),
+        notes: clampStr(input.notes, LIMITS.SCHEDULE_NOTES),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteDailyScheduleEntry(uid: string, entryId: string): Promise<void> {
+  const path = `users/${uid}/dailySchedule/${entryId}`;
+  try {
+    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'dailySchedule', entryId)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Expert Tailor NoteBook",
+  "description": "Digital tailor notebook for managing customer measurements, stitching styles, and garment orders with cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

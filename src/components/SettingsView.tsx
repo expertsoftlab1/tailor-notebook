@@ -1,0 +1,508 @@
+import { useState } from 'react';
+import {
+  Check,
+  CloudUpload,
+  Download,
+  Edit3,
+  FileText,
+  Languages,
+  LogOut,
+  Ruler,
+  Share2,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import { Translations } from '../i18n';
+import { PWAInstallButton } from './PWAInstallButton';
+import {
+  Customer,
+  LIMITS,
+  LanguageCode,
+  MeasurementUnit,
+  Order,
+  UserProfile,
+} from '../types';
+
+interface SettingsViewProps {
+  t: Translations;
+  profile: UserProfile;
+  customers: Customer[];
+  orders: Order[];
+  onUpdateProfileInfo: (data: {
+    displayName: string;
+    shopName: string;
+    shopSubName: string;
+    phone: string;
+  }) => Promise<void>;
+  onUpdatePreferences: (prefs: {
+    language: LanguageCode;
+    unit: MeasurementUnit;
+    keepScreenOn: boolean;
+  }) => Promise<void>;
+  onSyncBackup: () => Promise<void>;
+  onLogout: () => Promise<void>;
+}
+
+export function SettingsView({
+  t,
+  profile,
+  customers,
+  orders,
+  onUpdateProfileInfo,
+  onUpdatePreferences,
+  onSyncBackup,
+  onLogout,
+}: SettingsViewProps) {
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [displayName, setDisplayName] = useState(profile.displayName || '');
+  const [shopName, setShopName] = useState(profile.shopName || '');
+  const [shopSubName, setShopSubName] = useState(profile.shopSubName || '');
+  const [phone, setPhone] = useState(profile.phone || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [infoModal, setInfoModal] = useState<'privacy' | 'terms' | null>(null);
+  const [copiedApp, setCopiedApp] = useState(false);
+
+  const initials = (profile.displayName || profile.email || 'T')
+    .trim()
+    .slice(0, 2)
+    .toUpperCase();
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await onUpdateProfileInfo({
+        displayName: displayName.trim(),
+        shopName: shopName.trim(),
+        shopSubName: shopSubName.trim(),
+        phone: phone.trim(),
+      });
+      setEditingProfile(false);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSyncClick = async () => {
+    await onSyncBackup();
+    setSyncMessage(t.home.synced);
+    setTimeout(() => setSyncMessage(null), 2500);
+  };
+
+  const handleExportJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      shopProfile: {
+        shopName: profile.shopName,
+        displayName: profile.displayName,
+        phone: profile.phone,
+        email: profile.email,
+      },
+      customers,
+      orders,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tailor-notebook-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleShareApp = async () => {
+    const text = `${profile.shopName || 'Expert Tailor NoteBook'} — Digital tailor measurement and order register.`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Expert Tailor NoteBook',
+          text,
+          url: window.location.href,
+        });
+        return;
+      } catch {
+        // clipboard fallback
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+      setCopiedApp(true);
+      setTimeout(() => setCopiedApp(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-5 pb-6">
+      {/* Shop Profile Card */}
+      <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-bold text-[#2E3A78]">{t.settings.shopProfile}</h3>
+          <PWAInstallButton
+            compact
+            lang={profile.language}
+            label={profile.language === 'ur' ? 'ایپ انسٹال کریں' : 'Install App'}
+          />
+        </div>
+
+        <div className="rounded-2xl bg-[#f4f7fc] p-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-full bg-[#2E3A78] text-white font-display font-bold text-base flex items-center justify-center shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 truncate">
+                {profile.shopName || 'Expert Tailor NoteBook'}
+              </p>
+              {profile.shopSubName && (
+                <p className="text-xs font-medium text-[#2E3A78] truncate">
+                  {profile.shopSubName}
+                </p>
+              )}
+              <p className="text-xs text-slate-600 truncate">
+                {profile.displayName} {profile.phone ? `· ${profile.phone}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDisplayName(profile.displayName || '');
+              setShopName(profile.shopName || '');
+              setShopSubName(profile.shopSubName || '');
+              setPhone(profile.phone || '');
+              setEditingProfile(true);
+            }}
+            aria-label={t.settings.editProfile}
+            className="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[#2E3A78] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Edit3 className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Language, Unit & Backup Controls */}
+        <div className="divide-y divide-slate-100">
+          {/* Language */}
+          <div className="py-3.5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Languages className="w-5 h-5 text-[#2E3A78] shrink-0" />
+              <span className="text-sm font-medium text-slate-800">
+                {t.settings.language}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+              {(['en', 'ur'] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() =>
+                    onUpdatePreferences({
+                      language: lang,
+                      unit: profile.unit,
+                      keepScreenOn: profile.keepScreenOn,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    profile.language === lang
+                      ? 'bg-[#2E3A78] text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang === 'en' ? 'English' : 'اردو'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Measurement Unit */}
+          <div className="py-3.5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Ruler className="w-5 h-5 text-[#2E3A78] shrink-0" />
+              <span className="text-sm font-medium text-slate-800">
+                {t.settings.unit}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+              {(['in', 'cm'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() =>
+                    onUpdatePreferences({
+                      language: profile.language,
+                      unit: u,
+                      keepScreenOn: profile.keepScreenOn,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    profile.unit === u
+                      ? 'bg-[#2E3A78] text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {u === 'in' ? 'Inches' : 'cm'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Backup Records */}
+          <div className="py-3.5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <CloudUpload className="w-5 h-5 text-[#2E3A78] shrink-0" />
+              <div className="min-w-0">
+                <span className="text-sm font-medium text-slate-800 block">
+                  {t.settings.backupRecords}
+                </span>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {syncMessage ||
+                    (profile.lastBackupAt
+                      ? new Date(profile.lastBackupAt).toLocaleString([], {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })
+                      : t.home.never)}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleSyncClick}
+              className="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2E3A78] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.home.syncNow}
+            </button>
+          </div>
+
+          {/* Export JSON */}
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 rounded-xl px-1 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <Download className="w-5 h-5 text-[#2E3A78] shrink-0" />
+              <span className="text-sm font-medium text-slate-800">
+                {t.settings.exportJson}
+              </span>
+            </div>
+            <span className="text-xs text-slate-400 font-mono tabular-nums">
+              {customers.length}C / {orders.length}O
+            </span>
+          </button>
+        </div>
+
+        {/* Personalize */}
+        <div className="pt-2 border-t border-slate-100">
+          <p className="text-xs font-semibold text-slate-500 mb-3">
+            {t.settings.personalize}
+          </p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Smartphone className="w-5 h-5 text-[#2E3A78] shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-slate-800">
+                  {t.settings.keepScreenOn}
+                </p>
+                <p className="text-xs text-slate-500">{t.settings.keepScreenOnDesc}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={profile.keepScreenOn}
+              onClick={() =>
+                onUpdatePreferences({
+                  language: profile.language,
+                  unit: profile.unit,
+                  keepScreenOn: !profile.keepScreenOn,
+                })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer ${
+                profile.keepScreenOn ? 'bg-[#2E75D8]' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                  profile.keepScreenOn ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Support & Info Card */}
+      <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs divide-y divide-slate-100">
+        <button
+          type="button"
+          onClick={handleShareApp}
+          className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/60 px-2 rounded-xl transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <Share2 className="w-5 h-5 text-[#2E3A78]" />
+            <span className="text-sm font-medium text-slate-800">
+              {t.settings.shareApp}
+            </span>
+          </div>
+          {copiedApp && <Check className="w-4 h-4 text-emerald-600" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setInfoModal('privacy')}
+          className="w-full py-3.5 flex items-center gap-3 text-left hover:bg-slate-50/60 px-2 rounded-xl transition-colors cursor-pointer"
+        >
+          <ShieldCheck className="w-5 h-5 text-[#2E3A78]" />
+          <span className="text-sm font-medium text-slate-800">
+            {t.settings.privacyPolicy}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setInfoModal('terms')}
+          className="w-full py-3.5 flex items-center gap-3 text-left hover:bg-slate-50/60 px-2 rounded-xl transition-colors cursor-pointer"
+        >
+          <FileText className="w-5 h-5 text-[#2E3A78]" />
+          <span className="text-sm font-medium text-slate-800">{t.settings.terms}</span>
+        </button>
+      </section>
+
+      {/* Logout Button */}
+      <button
+        type="button"
+        onClick={onLogout}
+        className="w-full bg-white hover:bg-rose-50/60 rounded-2xl border border-slate-200/80 px-5 py-4 flex items-center gap-3 text-rose-600 font-semibold text-sm shadow-xs transition-colors cursor-pointer"
+      >
+        <LogOut className="w-5 h-5 shrink-0" />
+        <span className="truncate">
+          {t.settings.logout} ({profile.email})
+        </span>
+      </button>
+
+      {/* Edit Profile Modal */}
+      {editingProfile && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEditingProfile(false)}
+        >
+          <div
+            className="bg-white w-full max-w-md rounded-3xl shadow-xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                {t.settings.editProfile}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingProfile(false)}
+                className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.settings.shopName}
+                </label>
+                <input
+                  type="text"
+                  maxLength={LIMITS.SHOP_NAME}
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.settings.shopSubName}
+                </label>
+                <input
+                  type="text"
+                  maxLength={LIMITS.SHOP_SUB_NAME}
+                  value={shopSubName}
+                  onChange={(e) => setShopSubName(e.target.value)}
+                  placeholder={t.settings.shopSubNamePlaceholder}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.settings.displayName}
+                </label>
+                <input
+                  type="text"
+                  maxLength={LIMITS.DISPLAY_NAME}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.customers.phone}
+                </label>
+                <input
+                  type="tel"
+                  maxLength={LIMITS.PHONE}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+92333XXXXXXX"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="w-full min-h-[46px] rounded-xl bg-[#2E3A78] hover:bg-[#232d5e] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {savingProfile ? t.customers.saving : t.customers.save}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Privacy / Terms Info Modal */}
+      {infoModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setInfoModal(null)}
+        >
+          <div
+            className="bg-white w-full max-w-md rounded-3xl shadow-xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                {infoModal === 'privacy' ? t.settings.privacyPolicy : t.settings.terms}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInfoModal(null)}
+                className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {infoModal === 'privacy'
+                ? 'All customer names, phone numbers, measurements, and tailoring orders in Expert Tailor NoteBook are stored privately under your authenticated account. No customer data is shared publicly or sold to third parties.'
+                : 'Expert Tailor NoteBook is designed to assist tailors and garment shops with customer measurement records and order tracking. You can export your full register as a JSON backup at any time from Settings.'}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

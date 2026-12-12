@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Tailor shop profile, preferences, and sequence counters.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "shopSubName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ur"],
+          "maxLength": 10
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["in", "cm"],
+          "maxLength": 10
+        },
+        "keepScreenOn": {
+          "type": "boolean"
+        },
+        "dailySuitLimit": {
+          "type": "number",
+          "description": "Daily stitching capacity (1-50 suits per working day, default 4)"
+        },
+        "nextCustomerSeq": {
+          "type": "number"
+        },
+        "nextOrderSeq": {
+          "type": "number"
+        },
+        "lastBackupAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "shopName", "language", "unit", "keepScreenOn", "nextCustomerSeq", "nextOrderSeq", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Tailoring customer contact details, garment measurements, and stitching specifications.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerNumber": {
+          "type": "number"
+        },
+        "serialNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "nick": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "measurements": {
+          "type": "object",
+          "description": "12 standard tailoring measurement values (including cuffWidth and cuffHeight)"
+        },
+        "styleFlags": {
+          "type": "object",
+          "description": "11 boolean stitching preferences"
+        },
+        "styleOptions": {
+          "type": "object",
+          "description": "9 radio stitching options"
+        },
+        "extraInfo": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customerNumber", "serialNumber", "name", "nick", "address", "phone", "avatarColor", "measurements", "styleFlags", "styleOptions", "extraInfo", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer stitching order with delivery date, pricing, and live status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "number"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "garmentType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "suitCount": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "advancePaid": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "stitching", "ready", "delivered"],
+          "maxLength": 20
+        },
+        "deliveryDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "orderNumber", "customerId", "customerName", "customerPhone", "garmentType", "suitCount", "totalAmount", "advancePaid", "status", "deliveryDate", "notes", "createdAt", "updatedAt"]
+    },
+    "DailyScheduleEntry": {
+      "title": "DailyScheduleEntry",
+      "description": "Daily tailoring suit slot entry assigned to a specific date (Fridays excluded as holiday).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "suitCount": {
+          "type": "number"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "customerName", "suitCount", "completed", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Tailor shop account profile and sequential counters."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": {
+        "$ref": "#/entities/Customer"
+      },
+      "description": "Customer directory, measurements, and stitching preferences owned by userId."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Tailoring orders linked to customers and owned by userId."
+    },
+    "/users/{userId}/dailySchedule/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/DailyScheduleEntry"
+      },
+      "description": "Daily register entries tracking customer suit counts per working date."
+    }
+  }
+}

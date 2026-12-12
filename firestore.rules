@@ -1,0 +1,294 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    match /users/{userId} {
+      function isValidUserProfile(data) {
+        return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'shopName', 'phone',
+          'language', 'unit', 'keepScreenOn', 'nextCustomerSeq',
+          'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'shopName', 'shopSubName', 'phone',
+          'language', 'unit', 'keepScreenOn', 'dailySuitLimit', 'nextCustomerSeq',
+          'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.shopName is string && data.shopName.size() <= 120 &&
+        (!('shopSubName' in data) || (data.shopSubName is string && data.shopSubName.size() <= 160)) &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.language in ['en', 'ur'] &&
+        data.unit in ['in', 'cm'] &&
+        data.keepScreenOn is bool &&
+        (!('dailySuitLimit' in data) || (data.dailySuitLimit is int && data.dailySuitLimit >= 1 && data.dailySuitLimit <= 50)) &&
+        data.nextCustomerSeq is int && data.nextCustomerSeq >= 1 && data.nextCustomerSeq <= 10000000 &&
+        data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 10000000 &&
+        data.lastBackupAt is string && data.lastBackupAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'shopName', 'shopSubName', 'phone', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'unit', 'keepScreenOn', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['dailySuitLimit', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['nextCustomerSeq', 'lastBackupAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq', 'lastBackupAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastBackupAt', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /customers/{customerId} {
+        function isValidMeasurements(m) {
+          return m is map &&
+          m.keys().hasAll([
+            'qameezLength', 'shirt', 'arm', 'shoulder', 'throat',
+            'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
+            'cuffWidth', 'cuffHeight'
+          ]) &&
+          m.keys().hasOnly([
+            'qameezLength', 'shirt', 'arm', 'shoulder', 'throat',
+            'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
+            'cuffWidth', 'cuffHeight'
+          ]) &&
+          m.qameezLength is string && m.qameezLength.size() <= 16 &&
+          m.shirt is string && m.shirt.size() <= 16 &&
+          m.arm is string && m.arm.size() <= 16 &&
+          m.shoulder is string && m.shoulder.size() <= 16 &&
+          m.throat is string && m.throat.size() <= 16 &&
+          m.chest is string && m.chest.size() <= 16 &&
+          m.fitting is string && m.fitting.size() <= 16 &&
+          m.ghera is string && m.ghera.size() <= 16 &&
+          m.shalwar is string && m.shalwar.size() <= 16 &&
+          m.pancha is string && m.pancha.size() <= 16 &&
+          m.cuffWidth is string && m.cuffWidth.size() <= 16 &&
+          m.cuffHeight is string && m.cuffHeight.size() <= 16;
+        }
+
+        function isValidStyleFlags(f) {
+          return f is map &&
+          f.keys().hasAll([
+            'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
+            'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
+          ]) &&
+          f.keys().hasOnly([
+            'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
+            'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
+          ]) &&
+          f.doubleStitch is bool &&
+          f.design is bool &&
+          f.frontPocket is bool &&
+          f.zipHip is bool &&
+          f.qaf is bool &&
+          f.roundArm is bool &&
+          f.stud is bool &&
+          f.chakStrip is bool &&
+          f.trouserPocket is bool &&
+          f.silkThread is bool &&
+          f.netJali is bool;
+        }
+
+        function isValidStyleOptions(o) {
+          return o is map &&
+          o.keys().hasAll(['typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType', 'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha']) &&
+          o.keys().hasOnly(['typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType', 'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha']) &&
+          o.typeOfGala in ['', 'Collar', 'Baan'] &&
+          o.typeOfGhara in ['', 'Round', 'Choras'] &&
+          o.typeOfShalwar in ['', 'Shalwar Simple', 'Shalwar Trouser'] &&
+          o.buttonType in ['', 'Simple', 'Stylish'] &&
+          o.sidePockets in ['', 'One', 'Two', 'No Pocket'] &&
+          o.frontPocket in ['', 'Yes', 'No'] &&
+          o.shalwarPocket in ['', 'Yes', 'No'] &&
+          o.typeOfStitch in ['', 'Single Stitch', 'Double Stitch'] &&
+          o.typeOfPancha in ['', 'Simple', 'Jali', 'Kanta', 'Jali + Kanta'];
+        }
+
+        function isValidCustomer(data) {
+          return data.keys().hasAll([
+            'ownerId', 'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone',
+            'avatarColor', 'measurements', 'styleFlags', 'styleOptions',
+            'extraInfo', 'createdAt', 'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'ownerId', 'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone',
+            'avatarColor', 'measurements', 'styleFlags', 'styleOptions',
+            'extraInfo', 'createdAt', 'updatedAt'
+          ]) &&
+          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+          data.customerNumber is int && data.customerNumber >= 1 && data.customerNumber <= 10000000 &&
+          data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 30 &&
+          data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+          data.nick is string && data.nick.size() <= 80 &&
+          data.address is string && data.address.size() <= 200 &&
+          data.phone is string && data.phone.size() <= 30 &&
+          data.avatarColor is string && data.avatarColor.size() <= 32 &&
+          isValidMeasurements(data.measurements) &&
+          isValidStyleFlags(data.styleFlags) &&
+          isValidStyleOptions(data.styleOptions) &&
+          data.extraInfo is string && data.extraInfo.size() <= 1000 &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(customerId) &&
+          isVerifiedOwner(userId) &&
+          isValidCustomer(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(customerId) &&
+          isVerifiedOwner(userId) &&
+          isValidCustomer(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().customerNumber == existing().customerNumber &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'serialNumber', 'name', 'nick', 'address', 'phone', 'avatarColor',
+            'measurements', 'styleFlags', 'styleOptions', 'extraInfo', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(customerId) &&
+          isVerifiedOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /orders/{orderId} {
+        function isValidOrder(data) {
+          return data.keys().hasAll([
+            'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+            'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
+            'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+            'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
+            'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+          data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 10000000 &&
+          isValidId(data.customerId) &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+          data.customerPhone is string && data.customerPhone.size() <= 30 &&
+          data.garmentType is string && data.garmentType.size() >= 1 && data.garmentType.size() <= 60 &&
+          data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 100 &&
+          (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 10000000 &&
+          (data.advancePaid is int || data.advancePaid is float) && data.advancePaid >= 0 && data.advancePaid <= data.totalAmount &&
+          data.status in ['pending', 'stitching', 'ready', 'delivered'] &&
+          data.deliveryDate is string && data.deliveryDate.size() <= 32 &&
+          data.notes is string && data.notes.size() <= 1000 &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(orderId) &&
+          isVerifiedOwner(userId) &&
+          isValidOrder(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
+        allow update: if isValidId(userId) && isValidId(orderId) &&
+          isVerifiedOwner(userId) &&
+          isValidOrder(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().orderNumber == existing().orderNumber &&
+          incoming().customerId == existing().customerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'delivered' && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
+              'status', 'deliveryDate', 'notes', 'customerName', 'customerPhone', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(orderId) &&
+          isVerifiedOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      match /dailySchedule/{entryId} {
+        function isValidDailyScheduleEntry(data) {
+          return data.keys().hasAll([
+            'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+          data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+          data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 50 &&
+          data.completed is bool &&
+          data.notes is string && data.notes.size() <= 200 &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) &&
+          isVerifiedOwner(userId) &&
+          isValidDailyScheduleEntry(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(entryId) &&
+          isVerifiedOwner(userId) &&
+          isValidDailyScheduleEntry(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'customerName', 'suitCount', 'completed', 'notes', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(entryId) &&
+          isVerifiedOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

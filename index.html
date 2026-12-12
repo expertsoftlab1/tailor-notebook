@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Expert Tailor NoteBook</title>
+    <meta name="description" content="Digital tailor notebook for managing customer measurements, stitching styles, and garment orders with cloud backup." />
+    <meta name="theme-color" content="#2E3A78" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="TailorBook" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta property="og:title" content="Expert Tailor NoteBook" />
+    <meta property="og:description" content="Digital tailor notebook for managing customer measurements, stitching styles, and garment orders with cloud backup." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Nastaliq+Urdu:wght@500;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body style="background:#f5f7fb;margin:0;">
+    <div id="root">
+      <div id="boot-loader" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:sans-serif;padding:24px;text-align:center;color:#1e293b;">
+        <div style="width:44px;height:44px;border-radius:12px;background:#2E3A78;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;">E</div>
+        <div style="font-size:15px;font-weight:600;">Expert Tailor NoteBook</div>
+        <button id="boot-recover-btn" type="button" style="display:none;margin-top:8px;padding:10px 18px;border-radius:10px;border:none;background:#2E3A78;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
+          Refresh & Fix App
+        </button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        if ('caches' in window) {
+          caches.delete('app-shell-runtime-cache').catch(function () {});
+        }
+        function showRecover() {
+          if (window.__TAILOR_APP_MOUNTED__) return;
+          var btn = document.getElementById('boot-recover-btn');
+          if (btn) btn.style.display = 'inline-block';
+        }
+        var btn = document.getElementById('boot-recover-btn');
+        if (btn) {
+          btn.addEventListener('click', function () {
+            Promise.resolve()
+              .then(function () {
+                if ('caches' in window) {
+                  return caches.keys().then(function (keys) {
+                    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                  });
+                }
+              })
+              .then(function () {
+                if ('serviceWorker' in navigator) {
+                  return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  });
+                }
+              })
+              .finally(function () {
+                window.location.reload();
+              });
+          });
+        }
+        window.addEventListener('error', function (e) {
+          if (!window.__TAILOR_APP_MOUNTED__ && e && e.target && e.target.tagName === 'SCRIPT') {
+            showRecover();
+          }
+        }, true);
+        setTimeout(showRecover, 5000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

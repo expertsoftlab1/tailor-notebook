@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f5f7fb;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-urdu-display {
+  font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif;
+}
+
+.font-urdu {
+  font-family: 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+@page {
+  size: 4.5in 6.5in;
+  margin: 0.08in;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-receipt {
+    background: #ffffff !important;
+  }
+
+  body.printing-receipt * {
+    visibility: hidden;
+  }
+
+  body.printing-receipt #thermal-print-area,
+  body.printing-receipt #thermal-print-area * {
+    visibility: visible;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-receipt #thermal-print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4.34in;
+    max-width: 4.34in;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  body.printing-receipt .parchi-front-page {
+    min-height: 6.2in;
+    page-break-after: always;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  body.printing-receipt .parchi-cut-line {
+    display: none !important;
+  }
+
+  body.printing-receipt .parchi-back-page {
+    min-height: 6.2in;
+    break-inside: avoid;
+  }
+}
