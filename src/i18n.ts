@@ -77,6 +77,13 @@ export interface Translations {
     sortAZ: string;
     sortZA: string;
     sortNewest: string;
+    optionalTag: string;
+    categories: {
+      gents: string;
+      pant_shirt: string;
+      coat: string;
+      ladies: string;
+    };
   };
   print: {
     title: string;
@@ -103,7 +110,56 @@ export interface Translations {
     pendingAmount: string;
     amount: string;
   };
-  measurements: Record<keyof Measurements, string>;
+  measurements: Record<Exclude<keyof Measurements, 'shirt'>, string>;
+  extraMeasurements: Record<
+    | 'shirtLength'
+    | 'chest'
+    | 'waist'
+    | 'shoulder'
+    | 'sleeve'
+    | 'collar'
+    | 'cuff'
+    | 'pantLength'
+    | 'pantWaist'
+    | 'hip'
+    | 'thigh'
+    | 'knee'
+    | 'bottom'
+    | 'coatLength'
+    | 'halfBack'
+    | 'crossFront'
+    | 'armhole'
+    | 'kameezLength'
+    | 'damman'
+    | 'chaak'
+    | 'arm'
+    | 'mori'
+    | 'neckFront'
+    | 'neckBack'
+    | 'shalwarLength'
+    | 'pancha',
+    string
+  >;
+  extraStyleLabels: Record<
+    | 'psCollarType'
+    | 'psCuffStyle'
+    | 'psShirtFitting'
+    | 'psShirtPocket'
+    | 'psPantPleats'
+    | 'psPantPocket'
+    | 'psBackPocket'
+    | 'coatStyle'
+    | 'coatButtons'
+    | 'coatLapel'
+    | 'coatVent'
+    | 'ladiesNeck'
+    | 'ladiesBottom'
+    | 'ladiesDupatta'
+    | 'ladiesZip'
+    | 'ladiesInner',
+    string
+  >;
+  extraStyleOptions: Record<string, string>;
   flags: Record<keyof StyleFlags, string>;
   options: {
     Collar: string;
@@ -287,6 +343,13 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sortAZ: 'Sort: A–Z',
       sortZA: 'Sort: Z–A',
       sortNewest: 'Sort: Newest',
+      optionalTag: 'Optional',
+      categories: {
+        gents: 'Shalwar Qameez',
+        pant_shirt: 'Pant Shirt',
+        coat: 'Coat',
+        ladies: 'Ladies',
+      },
     },
     print: {
       title: 'Tailor Parchi (Print & Share)',
@@ -315,7 +378,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     },
     measurements: {
       qameezLength: 'Qameez Length',
-      shirt: 'Shirt',
       arm: 'Arm',
       shoulder: 'Shoulder',
       throat: 'Throat',
@@ -325,7 +387,101 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       shalwar: 'Shalwar',
       pancha: 'Pancha',
       cuffWidth: 'Cuff Width',
-      cuffHeight: 'Cuff Height',
+      cuffHeight: 'Cuff Length',
+    },
+    extraMeasurements: {
+      shirtLength: 'Shirt Length',
+      chest: 'Chest',
+      waist: 'Waist',
+      shoulder: 'Shoulder',
+      sleeve: 'Sleeve',
+      collar: 'Collar',
+      cuff: 'Cuff',
+      pantLength: 'Pant Length',
+      pantWaist: 'Pant Waist',
+      hip: 'Hip',
+      thigh: 'Thigh',
+      knee: 'Knee',
+      bottom: 'Bottom',
+      coatLength: 'Coat Length',
+      halfBack: 'Half Back',
+      crossFront: 'Cross Front',
+      armhole: 'Armhole',
+      kameezLength: 'Kameez Length',
+      damman: 'Damman',
+      chaak: 'Chaak',
+      arm: 'Sleeve',
+      mori: 'Sleeve Mori',
+      neckFront: 'Front Neck',
+      neckBack: 'Back Neck',
+      shalwarLength: 'Shalwar / Trouser',
+      pancha: 'Pancha',
+    },
+    extraStyleLabels: {
+      psCollarType: 'Collar Type',
+      psCuffStyle: 'Cuff Style',
+      psShirtFitting: 'Shirt Fitting',
+      psShirtPocket: 'Shirt Pocket',
+      psPantPleats: 'Pant Pleats',
+      psPantPocket: 'Pant Pocket',
+      psBackPocket: 'Back Pocket',
+      coatStyle: 'Coat Style',
+      coatButtons: 'Buttons',
+      coatLapel: 'Lapel Style',
+      coatVent: 'Back Vent',
+      ladiesNeck: 'Neck Style',
+      ladiesBottom: 'Bottom Type',
+      ladiesDupatta: 'Dupatta / Lace',
+      ladiesZip: 'Zip',
+      ladiesInner: 'Inner / Lining',
+    },
+    extraStyleOptions: {
+      Simple: 'Simple',
+      Cutaway: 'Cutaway',
+      'Button Down': 'Button Down',
+      'Single Cuff': 'Single Cuff',
+      'Double Cuff': 'Double Cuff',
+      'Cut Cuff': 'Cut Cuff',
+      'Slim Fit': 'Slim Fit',
+      'Regular Fit': 'Regular Fit',
+      Yes: 'Yes',
+      No: 'No',
+      'No Pleats': 'No Pleats',
+      'Single Pleat': 'Single Pleat',
+      'Double Pleat': 'Double Pleat',
+      'Cross Pocket': 'Cross Pocket',
+      'Straight Pocket': 'Straight Pocket',
+      One: 'One',
+      Two: 'Two',
+      'No Pocket': 'No Pocket',
+      'Single Breasted': 'Single Breasted',
+      'Double Breasted': 'Double Breasted',
+      'Prince Coat': 'Prince Coat',
+      Waistcoat: 'Waistcoat',
+      'One Button': 'One Button',
+      'Two Button': 'Two Button',
+      'Three Button': 'Three Button',
+      'Notch Lapel': 'Notch Lapel',
+      'Peak Lapel': 'Peak Lapel',
+      'Shawl Lapel': 'Shawl Lapel',
+      'Center Vent': 'Center Vent',
+      'Side Vent': 'Side Vent',
+      'No Vent': 'No Vent',
+      Round: 'Round',
+      'V-Neck': 'V-Neck',
+      Boat: 'Boat',
+      Ban: 'Ban',
+      'Simple Shalwar': 'Simple Shalwar',
+      Trouser: 'Trouser',
+      Capri: 'Capri',
+      Plazo: 'Plazo',
+      Picot: 'Picot',
+      Lace: 'Lace',
+      'Back Zip': 'Back Zip',
+      'Side Zip': 'Side Zip',
+      'No Zip': 'No Zip',
+      'With Inner': 'With Inner',
+      'No Inner': 'No Inner',
     },
     flags: {
       doubleStitch: 'Double stitch',
@@ -525,6 +681,13 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sortAZ: 'ترتیب: A–Z',
       sortZA: 'ترتیب: Z–A',
       sortNewest: 'ترتیب: نیا پہلے',
+      optionalTag: 'اختیاری',
+      categories: {
+        gents: 'شلوار قمیض',
+        pant_shirt: 'پینٹ شرٹ',
+        coat: 'کوٹ',
+        ladies: 'لیڈیز',
+      },
     },
     print: {
       title: 'ٹیلر پرچی (پرنٹ اور شیئر)',
@@ -553,7 +716,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     },
     measurements: {
       qameezLength: 'قمیض لمبائی',
-      shirt: 'شرٹ',
       arm: 'بازو',
       shoulder: 'کندھا',
       throat: 'گلا',
@@ -563,7 +725,101 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       shalwar: 'شلوار',
       pancha: 'پائنچہ',
       cuffWidth: 'کف چوڑائی',
-      cuffHeight: 'کف اونچائی',
+      cuffHeight: 'کف لمبائی',
+    },
+    extraMeasurements: {
+      shirtLength: 'شرٹ لمبائی',
+      chest: 'چھاتی',
+      waist: 'کمر',
+      shoulder: 'کندھا',
+      sleeve: 'بازو',
+      collar: 'کالر',
+      cuff: 'کف',
+      pantLength: 'پینٹ لمبائی',
+      pantWaist: 'پینٹ کمر',
+      hip: 'ہپ',
+      thigh: 'ران',
+      knee: 'گھٹنا',
+      bottom: 'باٹم / موری',
+      coatLength: 'کوٹ لمبائی',
+      halfBack: 'ہاف بیک',
+      crossFront: 'کراس فرنٹ',
+      armhole: 'مونڈھا / آرم ہول',
+      kameezLength: 'قمیض لمبائی',
+      damman: 'دامن',
+      chaak: 'چاک',
+      arm: 'بازو',
+      mori: 'بازو موری',
+      neckFront: 'اگلا گلا',
+      neckBack: 'پچھلا گلا',
+      shalwarLength: 'شلوار / ٹراؤزر',
+      pancha: 'پائنچہ',
+    },
+    extraStyleLabels: {
+      psCollarType: 'کالر کی قسم',
+      psCuffStyle: 'کف اسٹائل',
+      psShirtFitting: 'شرٹ فٹنگ',
+      psShirtPocket: 'شرٹ جیب',
+      psPantPleats: 'پینٹ پلیٹ',
+      psPantPocket: 'پینٹ جیب',
+      psBackPocket: 'پچھلی جیب',
+      coatStyle: 'کوٹ اسٹائل',
+      coatButtons: 'بٹن',
+      coatLapel: 'لیپل / کالر',
+      coatVent: 'بیک چاک',
+      ladiesNeck: 'گلے کا ڈیزائن',
+      ladiesBottom: 'شلوار / ٹراؤزر',
+      ladiesDupatta: 'دوپٹہ / لیس',
+      ladiesZip: 'زپ',
+      ladiesInner: 'انر / استر',
+    },
+    extraStyleOptions: {
+      Simple: 'سادہ',
+      Cutaway: 'کٹ اوے',
+      'Button Down': 'بٹن ڈاؤن',
+      'Single Cuff': 'سنگل کف',
+      'Double Cuff': 'ڈبل کف',
+      'Cut Cuff': 'کٹ کف',
+      'Slim Fit': 'سلم فٹ',
+      'Regular Fit': 'ریگولر فٹ',
+      Yes: 'ہاں',
+      No: 'نہیں',
+      'No Pleats': 'بغیر پلیٹ',
+      'Single Pleat': 'سنگل پلیٹ',
+      'Double Pleat': 'ڈبل پلیٹ',
+      'Cross Pocket': 'کراس جیب',
+      'Straight Pocket': 'سیدھی جیب',
+      One: 'ایک',
+      Two: 'دو',
+      'No Pocket': 'کوئی جیب نہیں',
+      'Single Breasted': 'سنگل بریسٹ',
+      'Double Breasted': 'ڈبل بریسٹ',
+      'Prince Coat': 'پرنس کوٹ',
+      Waistcoat: 'واسکٹ',
+      'One Button': 'ایک بٹن',
+      'Two Button': 'دو بٹن',
+      'Three Button': 'تین بٹن',
+      'Notch Lapel': 'نوچ لیپل',
+      'Peak Lapel': 'پیک لیپل',
+      'Shawl Lapel': 'شال لیپل',
+      'Center Vent': 'سینٹر کٹ',
+      'Side Vent': 'سائیڈ کٹ',
+      'No Vent': 'بند بیک',
+      Round: 'گول',
+      'V-Neck': 'وی گلا',
+      Boat: 'بوٹ گلا',
+      Ban: 'بین',
+      'Simple Shalwar': 'سادہ شلوار',
+      Trouser: 'ٹراؤزر',
+      Capri: 'کیپری',
+      Plazo: 'پلازو',
+      Picot: 'پیکو',
+      Lace: 'لیس',
+      'Back Zip': 'پیچھے زپ',
+      'Side Zip': 'سائیڈ زپ',
+      'No Zip': 'زپ نہیں',
+      'With Inner': 'انر کے ساتھ',
+      'No Inner': 'بغیر انر',
     },
     flags: {
       doubleStitch: 'ڈبل سلائی',

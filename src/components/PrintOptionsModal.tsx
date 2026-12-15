@@ -62,8 +62,17 @@ export function PrintOptionsModal({
     defaultOrder?.deliveryDate ||
       new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
   );
+  const defaultGarmentLabel =
+    customer.garmentCategory === 'pant_shirt'
+      ? 'پینٹ شرٹ'
+      : customer.garmentCategory === 'coat'
+        ? 'کوٹ'
+        : customer.garmentCategory === 'ladies'
+          ? 'لیڈیز'
+          : 'شلوار قمیض';
+
   const [garmentType, setGarmentType] = useState<string>(
-    defaultOrder?.garmentType || 'شلوار قمیض',
+    defaultOrder?.garmentType || defaultGarmentLabel,
   );
   const [notes, setNotes] = useState<string>(defaultOrder?.notes || '');
   const [showEditor, setShowEditor] = useState(false);
@@ -78,7 +87,7 @@ export function PrintOptionsModal({
       setTotalAmount(String(ord.totalAmount));
       setAdvancePaid(String(ord.advancePaid));
       setDeliveryDate(ord.deliveryDate || '');
-      setGarmentType(ord.garmentType || 'شلوار قمیض');
+      setGarmentType(ord.garmentType || defaultGarmentLabel);
       setNotes(ord.notes || '');
     }
   };
@@ -389,7 +398,7 @@ export function PrintOptionsModal({
                     </div>
                   </div>
 
-                  {/* Col 2: سائز - All 12 Kept Measurements (No truncation!) */}
+                  {/* Col 2: سائز - Filled Measurements Only */}
                   <div className="flex flex-col gap-1">
                     <div className="border-[1.5px] border-slate-950 rounded-md bg-slate-100 py-1 text-center text-[10px] font-bold leading-tight">
                       سائز ({parchi.unit})
@@ -411,12 +420,12 @@ export function PrintOptionsModal({
                     </div>
                   </div>
 
-                  {/* Col 3: ڈیزائن / تفصیلات - All 9 Kept Stitching Options */}
+                  {/* Col 3: ڈیزائن / تفصیلات - Filled Stitching Options Only */}
                   <div className="flex flex-col gap-1">
                     <div className="border-[1.5px] border-slate-950 rounded-md bg-slate-100 py-1 text-center text-[10px] font-bold leading-tight">
                       ڈیزائن / تفصیلات
                     </div>
-                    <div className="border-[1.5px] border-slate-950 rounded-xl flex-1 p-1.5 space-y-1 flex flex-col justify-between">
+                    <div className="border-[1.5px] border-slate-950 rounded-xl flex-1 p-1.5 space-y-1 flex flex-col justify-start">
                       {parchi.stitchingOptions.map((opt) => (
                         <div key={opt.label} className="text-center space-y-0.5">
                           <span className="block text-[9.5px] sm:text-[10px] font-semibold text-slate-700 leading-tight">

@@ -1,10 +1,17 @@
 import { TRANSLATIONS } from '../i18n';
 import {
+  COAT_MEASUREMENT_KEYS,
+  COAT_STYLE_GROUPS,
   Customer,
+  GarmentCategory,
+  LADIES_MEASUREMENT_KEYS,
+  LADIES_STYLE_GROUPS,
   MEASUREMENT_KEYS,
   MeasurementUnit,
   Measurements,
   Order,
+  PANT_SHIRT_MEASUREMENT_KEYS,
+  PANT_SHIRT_STYLE_GROUPS,
   UserProfile,
 } from '../types';
 
@@ -38,7 +45,10 @@ export interface ParchiData {
   stitchingOptions: { label: string; value: string }[];
 }
 
-export function getMeasureValue(m: Measurements, key: keyof Measurements): string {
+export function getMeasureValue(
+  m: Measurements,
+  key: Exclude<keyof Measurements, 'shirt'>,
+): string {
   const rec = m as unknown as Record<string, string>;
   if (rec[key]?.trim()) return rec[key].trim();
   if (key === 'qameezLength' && rec.qameez?.trim()) return rec.qameez.trim();
@@ -49,6 +59,13 @@ export function getMeasureValue(m: Measurements, key: keyof Measurements): strin
   return '';
 }
 
+function defaultGarmentLabel(cat: GarmentCategory): string {
+  if (cat === 'pant_shirt') return 'پینٹ شرٹ';
+  if (cat === 'coat') return 'کوٹ';
+  if (cat === 'ladies') return 'لیڈیز';
+  return 'شلوار قمیض';
+}
+
 export function buildParchiData(
   profile: UserProfile,
   customer: Customer,
@@ -57,6 +74,7 @@ export function buildParchiData(
 ): ParchiData {
   const ur = TRANSLATIONS.ur;
   const serial = customer.serialNumber || String(customer.customerNumber);
+  const category: GarmentCategory = customer.garmentCategory || 'gents';
 
   const receivedDate = order?.createdAt?.toDate
     ? order.createdAt.toDate().toLocaleDateString('en-GB').replace(/\//g, '-')
@@ -78,25 +96,76 @@ export function buildParchiData(
   );
   const balanceDue = Math.max(0, totalAmount - advancePaid);
 
-  const measurements = MEASUREMENT_KEYS.map((key) => ({
-    label: ur.measurements[key],
-    value: getMeasureValue(customer.measurements, key) || '-',
-  }));
+  const measurements: { label: string; value: string }[] = [];
+  if (category === 'gents') {
+    for (const key of MEASUREMENT_KEYS) {
+      const val = getMeasureValue(customer.measurements, key);
+      if (val) {
+        measurements.push({
+          label: ur.measurements[key],
+          value: val,
+        });
+      }
+    }
+  } else {
+    const keys =
+      category === 'pant_shirt'
+        ? PANT_SHIRT_MEASUREMENT_KEYS
+        : category === 'coat'
+          ? COAT_MEASUREMENT_KEYS
+          : LADIES_MEASUREMENT_KEYS;
+    const extraM = customer.extraMeasurements || {};
+    for (const key of keys) {
+      const val = (extraM[key] || '').trim();
+      if (val) {
+        measurements.push({
+          label: ur.extraMeasurements[key],
+          value: val,
+        });
+      }
+    }
+  }
 
-  const optTrans = ur.options as Record<string, string>;
-  const translateOpt = (val: string) => (val ? optTrans[val] || val : '-');
-
-  const stitchingOptions = [
-    { label: ur.customers.typeOfGala, value: translateOpt(customer.styleOptions.typeOfGala) },
-    { label: ur.customers.typeOfGhara, value: translateOpt(customer.styleOptions.typeOfGhara) },
-    { label: ur.customers.typeOfShalwar, value: translateOpt(customer.styleOptions.typeOfShalwar) },
-    { label: ur.customers.button, value: translateOpt(customer.styleOptions.buttonType) },
-    { label: ur.customers.sidePockets, value: translateOpt(customer.styleOptions.sidePockets) },
-    { label: ur.customers.frontPocket, value: translateOpt(customer.styleOptions.frontPocket) },
-    { label: ur.customers.shalwarPocket, value: translateOpt(customer.styleOptions.shalwarPocket) },
-    { label: ur.customers.typeOfStitch, value: translateOpt(customer.styleOptions.typeOfStitch) },
-    { label: ur.customers.typeOfPancha, value: translateOpt(customer.styleOptions.typeOfPancha) },
-  ];
+  const stitchingOptions: { label: string; value: string }[] = [];
+  if (category === 'gents') {
+    const optTrans = ur.options as Record<string, string>;
+    const rawOpts: [string, string][] = [
+      [ur.customers.typeOfGala, customer.styleOptions.typeOfGala],
+      [ur.customers.typeOfGhara, customer.styleOptions.typeOfGhara],
+      [ur.customers.typeOfShalwar, customer.styleOptions.typeOfShalwar],
+      [ur.customers.button, customer.styleOptions.buttonType],
+      [ur.customers.sidePockets, customer.styleOptions.sidePockets],
+      [ur.customers.frontPocket, customer.styleOptions.frontPocket],
+      [ur.customers.shalwarPocket, customer.styleOptions.shalwarPocket],
+      [ur.customers.typeOfStitch, customer.styleOptions.typeOfStitch],
+      [ur.customers.typeOfPancha, customer.styleOptions.typeOfPancha],
+    ];
+    for (const [label, rawVal] of rawOpts) {
+      if (rawVal && rawVal.trim()) {
+        stitchingOptions.push({
+          label,
+          value: optTrans[rawVal] || rawVal,
+        });
+      }
+    }
+  } else {
+    const groups =
+      category === 'pant_shirt'
+        ? PANT_SHIRT_STYLE_GROUPS
+        : category === 'coat'
+          ? COAT_STYLE_GROUPS
+          : LADIES_STYLE_GROUPS;
+    const extraO = customer.extraStyleOptions || {};
+    for (const group of groups) {
+      const rawVal = (extraO[group.key] || '').trim();
+      if (rawVal) {
+        stitchingOptions.push({
+          label: ur.extraStyleLabels[group.key],
+          value: ur.extraStyleOptions[rawVal] || rawVal,
+        });
+      }
+    }
+  }
 
   const tailorLine = [profile.displayName, profile.phone].filter(Boolean).join(': ');
 
@@ -114,7 +183,7 @@ export function buildParchiData(
     totalAmount,
     advancePaid,
     balanceDue,
-    garmentType: overrides?.garmentType ?? order?.garmentType ?? 'شلوار قمیض',
+    garmentType: overrides?.garmentType ?? order?.garmentType ?? defaultGarmentLabel(category),
     extraInfo: customer.extraInfo || '',
     orderNotes: overrides?.notes ?? order?.notes ?? '',
     measurements,
@@ -348,42 +417,44 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
   ctx.font = '700 40px "JetBrains Mono", monospace';
   ctx.fillText(String(data.suitCount), xTadad + colTadadW / 2, colBodyY + 84);
 
-  // Column 2: 12 Kept Measurements (سائز)
-  const mRowH = 66;
+  // Column 2: Filled Measurements (سائز)
+  const mCount = Math.max(1, data.measurements.length);
+  const mRowH = Math.min(68, Math.floor((colBodyH - 28) / mCount));
+  const mBoxH = Math.min(42, mRowH - 12);
   data.measurements.forEach((m, idx) => {
-    const ry = colBodyY + 20 + idx * mRowH;
+    const ry = colBodyY + 16 + idx * mRowH;
     // Label on right (generous width so no Urdu word clips)
     ctx.fillStyle = '#0F172A';
     ctx.textAlign = 'right';
     ctx.font = '600 18px "Noto Sans Arabic", sans-serif';
-    ctx.fillText(m.label, xSize + colSizeW - 14, ry + 27);
+    ctx.fillText(m.label, xSize + colSizeW - 14, ry + Math.round(mBoxH * 0.65));
 
     // Value box on left
     const boxW = 118;
-    const boxH = 42;
     const boxX = xSize + 12;
-    strokeRounded(boxX, ry, boxW, boxH, 8, 1.5);
+    strokeRounded(boxX, ry, boxW, mBoxH, 8, 1.5);
     ctx.textAlign = 'center';
     ctx.font = '700 20px "JetBrains Mono", monospace';
-    ctx.fillText(m.value, boxX + boxW / 2, ry + 28);
+    ctx.fillText(m.value, boxX + boxW / 2, ry + Math.round(mBoxH * 0.68));
   });
 
-  // Column 3: 9 Kept Stitching Options (ڈیزائن / تفصیلات)
-  const dRowH = 88;
+  // Column 3: Filled Stitching Options (ڈیزائن / تفصیلات)
+  const dCount = Math.max(1, data.stitchingOptions.length);
+  const dRowH = Math.min(88, Math.floor((colBodyH - 26) / dCount));
   data.stitchingOptions.forEach((opt, idx) => {
-    const ry = colBodyY + 18 + idx * dRowH;
+    const ry = colBodyY + 16 + idx * dRowH;
     ctx.fillStyle = '#334155';
     ctx.textAlign = 'center';
     ctx.font = '600 16px "Noto Sans Arabic", sans-serif';
     ctx.fillText(opt.label, xDesign + colDesignW / 2, ry + 18);
 
     const pillW = colDesignW - 24;
-    const pillH = 40;
+    const pillH = Math.min(40, Math.max(30, dRowH - 38));
     const pillX = xDesign + 12;
     strokeRounded(pillX, ry + 26, pillW, pillH, 8, 1.5);
     ctx.fillStyle = '#0F172A';
     ctx.font = '700 17px "Noto Sans Arabic", sans-serif';
-    ctx.fillText(opt.value, xDesign + colDesignW / 2, ry + 53);
+    ctx.fillText(opt.value, xDesign + colDesignW / 2, ry + 26 + Math.round(pillH * 0.68));
   });
 
   // Column 4: Payment Summary (روپے)

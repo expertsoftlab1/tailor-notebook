@@ -22,6 +22,11 @@ import {
   EMPTY_MEASUREMENTS,
   EMPTY_STYLE_FLAGS,
   EMPTY_STYLE_OPTIONS,
+  EXTRA_MEASUREMENT_KEYS,
+  EXTRA_STYLE_OPTION_KEYS,
+  ExtraMeasurements,
+  ExtraStyleOptions,
+  GarmentCategory,
   LIMITS,
   LanguageCode,
   MEASUREMENT_KEYS,
@@ -40,10 +45,41 @@ function clampStr(val: string | undefined | null, maxLen: number): string {
   return String(val).trim().slice(0, maxLen);
 }
 
+function sanitizeGarmentCategory(val: unknown): GarmentCategory {
+  if (val === 'pant_shirt' || val === 'coat' || val === 'ladies') {
+    return val;
+  }
+  return 'gents';
+}
+
 function sanitizeMeasurements(m: Partial<Measurements>): Measurements {
   const result = { ...EMPTY_MEASUREMENTS };
   for (const key of MEASUREMENT_KEYS) {
     result[key] = clampStr(m[key], LIMITS.MEASURE_VAL);
+  }
+  return result;
+}
+
+function sanitizeExtraMeasurements(m?: ExtraMeasurements | null): ExtraMeasurements {
+  const result: ExtraMeasurements = {};
+  if (!m || typeof m !== 'object') return result;
+  for (const key of EXTRA_MEASUREMENT_KEYS) {
+    const clean = clampStr(m[key], LIMITS.MEASURE_VAL);
+    if (clean) {
+      result[key] = clean;
+    }
+  }
+  return result;
+}
+
+function sanitizeExtraStyleOptions(o?: ExtraStyleOptions | null): ExtraStyleOptions {
+  const result: ExtraStyleOptions = {};
+  if (!o || typeof o !== 'object') return result;
+  for (const key of EXTRA_STYLE_OPTION_KEYS) {
+    const clean = clampStr(o[key], LIMITS.STYLE_OPT_VAL);
+    if (clean) {
+      result[key] = clean;
+    }
   }
   return result;
 }
@@ -325,9 +361,12 @@ export interface CustomerFormInput {
   address: string;
   phone: string;
   avatarColor: string;
+  garmentCategory: GarmentCategory;
   measurements: Measurements;
+  extraMeasurements: ExtraMeasurements;
   styleFlags: StyleFlags;
   styleOptions: StyleOptions;
+  extraStyleOptions: ExtraStyleOptions;
   extraInfo: string;
 }
 
@@ -356,9 +395,12 @@ export async function createCustomer(
       address: clampStr(input.address, LIMITS.ADDRESS),
       phone: clampStr(input.phone, LIMITS.PHONE),
       avatarColor: validColor,
+      garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
       measurements: sanitizeMeasurements(input.measurements),
+      extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
       styleFlags: sanitizeStyleFlags(input.styleFlags),
       styleOptions: sanitizeStyleOptions(input.styleOptions),
+      extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
       extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -381,28 +423,45 @@ export async function updateCustomer(
   uid: string,
   customerId: string,
   input: CustomerFormInput,
+  existingCustomer?: Customer,
 ): Promise<void> {
   const path = `users/${uid}/customers/${customerId}`;
   const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
     ? input.avatarColor
     : AVATAR_COLORS[0];
 
+  const payload: Record<string, unknown> = {
+    serialNumber:
+      clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) ||
+      String(existingCustomer?.customerNumber || 1),
+    name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
+    nick: clampStr(input.nick, LIMITS.NICK),
+    address: clampStr(input.address, LIMITS.ADDRESS),
+    phone: clampStr(input.phone, LIMITS.PHONE),
+    avatarColor: validColor,
+    garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
+    measurements: sanitizeMeasurements(input.measurements),
+    extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
+    styleFlags: sanitizeStyleFlags(input.styleFlags),
+    styleOptions: sanitizeStyleOptions(input.styleOptions),
+    extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
+    extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (existingCustomer) {
+    const num = existingCustomer.customerNumber;
+    if (typeof num !== 'number' || !Number.isInteger(num) || num < 1 || num > 10000000) {
+      payload.customerNumber = Math.max(1, Math.min(10000000, Math.floor(Number(num) || 1)));
+    }
+    const created = existingCustomer.createdAt as { seconds?: unknown } | undefined;
+    if (!created || typeof created.seconds !== 'number') {
+      payload.createdAt = serverTimestamp();
+    }
+  }
+
   try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid, 'customers', customerId), {
-        serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER),
-        name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
-        nick: clampStr(input.nick, LIMITS.NICK),
-        address: clampStr(input.address, LIMITS.ADDRESS),
-        phone: clampStr(input.phone, LIMITS.PHONE),
-        avatarColor: validColor,
-        measurements: sanitizeMeasurements(input.measurements),
-        styleFlags: sanitizeStyleFlags(input.styleFlags),
-        styleOptions: sanitizeStyleOptions(input.styleOptions),
-        extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
-        updatedAt: serverTimestamp(),
-      }),
-    );
+    await awaitMutation(updateDoc(doc(db, 'users', uid, 'customers', customerId), payload));
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -759,9 +818,12 @@ export async function importBackupData(
         address: clampStr(raw?.address, LIMITS.ADDRESS),
         phone: cleanPhone,
         avatarColor: validColor,
+        garmentCategory: sanitizeGarmentCategory(raw?.garmentCategory),
         measurements: sanitizeMeasurements(raw?.measurements || {}),
+        extraMeasurements: sanitizeExtraMeasurements(raw?.extraMeasurements),
         styleFlags: sanitizeStyleFlags(raw?.styleFlags || {}),
         styleOptions: sanitizeStyleOptions(raw?.styleOptions || {}),
+        extraStyleOptions: sanitizeExtraStyleOptions(raw?.extraStyleOptions),
         extraInfo: clampStr(raw?.extraInfo, LIMITS.EXTRA_INFO),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

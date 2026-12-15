@@ -12,10 +12,17 @@ import {
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import {
+  COAT_MEASUREMENT_KEYS,
+  COAT_STYLE_GROUPS,
   Customer,
+  GarmentCategory,
+  LADIES_MEASUREMENT_KEYS,
+  LADIES_STYLE_GROUPS,
   MEASUREMENT_KEYS,
   MeasurementUnit,
   Measurements,
+  PANT_SHIRT_MEASUREMENT_KEYS,
+  PANT_SHIRT_STYLE_GROUPS,
 } from '../types';
 
 interface CustomerDetailsViewProps {
@@ -31,7 +38,10 @@ interface CustomerDetailsViewProps {
   onOpenNotify: () => void;
 }
 
-function getMeasureValue(m: Measurements, key: keyof Measurements): string {
+function getMeasureValue(
+  m: Measurements,
+  key: Exclude<keyof Measurements, 'shirt'>,
+): string {
   const rec = m as unknown as Record<string, string>;
   if (rec[key]?.trim()) return rec[key].trim();
   if (key === 'qameezLength' && rec.qameez?.trim()) return rec.qameez.trim();
@@ -58,6 +68,7 @@ export function CustomerDetailsView({
   const [sendingWaPng, setSendingWaPng] = useState(false);
 
   const serial = customer.serialNumber || String(customer.customerNumber);
+  const category: GarmentCategory = customer.garmentCategory || 'gents';
   const initials = customer.name
     .trim()
     .split(/\s+/)
@@ -66,17 +77,62 @@ export function CustomerDetailsView({
     .join('')
     .toUpperCase();
 
-  const styleRows = [
-    { label: t.customers.typeOfGala, value: customer.styleOptions.typeOfGala },
-    { label: t.customers.typeOfGhara, value: customer.styleOptions.typeOfGhara },
-    { label: t.customers.typeOfShalwar, value: customer.styleOptions.typeOfShalwar },
-    { label: t.customers.button, value: customer.styleOptions.buttonType },
-    { label: t.customers.sidePockets, value: customer.styleOptions.sidePockets },
-    { label: t.customers.frontPocket, value: customer.styleOptions.frontPocket },
-    { label: t.customers.shalwarPocket, value: customer.styleOptions.shalwarPocket },
-    { label: t.customers.typeOfStitch, value: customer.styleOptions.typeOfStitch },
-    { label: t.customers.typeOfPancha, value: customer.styleOptions.typeOfPancha },
-  ].filter((row) => Boolean(row.value));
+  const measurementRows: { key: string; label: string; value: string }[] = [];
+  if (category === 'gents') {
+    for (const key of MEASUREMENT_KEYS) {
+      const val = getMeasureValue(customer.measurements, key);
+      if (val) {
+        measurementRows.push({ key, label: t.measurements[key], value: val });
+      }
+    }
+  } else {
+    const keys =
+      category === 'pant_shirt'
+        ? PANT_SHIRT_MEASUREMENT_KEYS
+        : category === 'coat'
+          ? COAT_MEASUREMENT_KEYS
+          : LADIES_MEASUREMENT_KEYS;
+    const extraM = customer.extraMeasurements || {};
+    for (const key of keys) {
+      const val = (extraM[key] || '').trim();
+      if (val) {
+        measurementRows.push({ key, label: t.extraMeasurements[key], value: val });
+      }
+    }
+  }
+
+  const styleRows =
+    category === 'gents'
+      ? [
+          { label: t.customers.typeOfGala, value: customer.styleOptions.typeOfGala },
+          { label: t.customers.typeOfGhara, value: customer.styleOptions.typeOfGhara },
+          { label: t.customers.typeOfShalwar, value: customer.styleOptions.typeOfShalwar },
+          { label: t.customers.button, value: customer.styleOptions.buttonType },
+          { label: t.customers.sidePockets, value: customer.styleOptions.sidePockets },
+          { label: t.customers.frontPocket, value: customer.styleOptions.frontPocket },
+          { label: t.customers.shalwarPocket, value: customer.styleOptions.shalwarPocket },
+          { label: t.customers.typeOfStitch, value: customer.styleOptions.typeOfStitch },
+          { label: t.customers.typeOfPancha, value: customer.styleOptions.typeOfPancha },
+        ]
+          .filter((row) => Boolean(row.value))
+          .map((row) => ({
+            label: row.label,
+            value: (t.options as Record<string, string>)[row.value] || row.value,
+          }))
+      : (category === 'pant_shirt'
+          ? PANT_SHIRT_STYLE_GROUPS
+          : category === 'coat'
+            ? COAT_STYLE_GROUPS
+            : LADIES_STYLE_GROUPS
+        )
+          .map((g) => {
+            const rawVal = (customer.extraStyleOptions?.[g.key] || '').trim();
+            return {
+              label: t.extraStyleLabels[g.key],
+              value: rawVal ? t.extraStyleOptions[rawVal] || rawVal : '',
+            };
+          })
+          .filter((row) => Boolean(row.value));
 
   return (
     <div className="max-w-3xl mx-auto space-y-5 pb-10">
@@ -205,24 +261,30 @@ export function CustomerDetailsView({
         </div>
       </section>
 
-      {/* Measurement Section - ONLY the 10 kept options */}
+      {/* Measurement Section - Filled Category Measurements Only */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
-        <h3 className="text-lg font-bold text-[#2E3A78]">
-          {t.customers.measurement} ({unit})
-        </h3>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-          {MEASUREMENT_KEYS.map((key) => {
-            const val = getMeasureValue(customer.measurements, key);
-            return (
-              <div key={key} className="border-b border-slate-100 pb-2">
-                <span className="block text-xs text-slate-500">{t.measurements[key]}</span>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-[#2E3A78]">
+            {t.customers.measurement} ({unit})
+          </h3>
+          <span className="text-xs font-semibold text-[#2E3A78] bg-indigo-50 px-2.5 py-1 rounded-lg">
+            {t.customers.categories[category]}
+          </span>
+        </div>
+        {measurementRows.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+            {measurementRows.map((row) => (
+              <div key={row.key} className="border-b border-slate-100 pb-2">
+                <span className="block text-xs text-slate-500">{row.label}</span>
                 <span className="block text-sm font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-                  {val || '-'}
+                  {row.value}
                 </span>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">—</p>
+        )}
       </section>
 
       {/* Kept Stitching Details & Extra Info (no "More Information" heading) */}

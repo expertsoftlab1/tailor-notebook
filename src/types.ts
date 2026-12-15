@@ -3,6 +3,7 @@ import { Timestamp } from 'firebase/firestore';
 export type LanguageCode = 'en' | 'ur';
 export type MeasurementUnit = 'in' | 'cm';
 export type OrderStatus = 'pending' | 'stitching' | 'ready' | 'delivered';
+export type GarmentCategory = 'gents' | 'pant_shirt' | 'coat' | 'ladies';
 
 export const LIMITS = {
   DISPLAY_NAME: 100,
@@ -14,6 +15,7 @@ export const LIMITS = {
   NICK: 80,
   ADDRESS: 200,
   MEASURE_VAL: 16,
+  STYLE_OPT_VAL: 40,
   EXTRA_INFO: 1000,
   GARMENT_TYPE: 60,
   ORDER_NOTES: 1000,
@@ -23,7 +25,7 @@ export const LIMITS = {
 
 export interface Measurements {
   qameezLength: string;
-  shirt: string;
+  shirt?: string;
   arm: string;
   shoulder: string;
   throat: string;
@@ -61,6 +63,56 @@ export interface StyleOptions {
   typeOfStitch: '' | 'Single Stitch' | 'Double Stitch';
   typeOfPancha: '' | 'Simple' | 'Jali' | 'Kanta' | 'Jali + Kanta';
 }
+
+export type ExtraMeasurementKey =
+  | 'shirtLength'
+  | 'chest'
+  | 'waist'
+  | 'shoulder'
+  | 'sleeve'
+  | 'collar'
+  | 'cuff'
+  | 'pantLength'
+  | 'pantWaist'
+  | 'hip'
+  | 'thigh'
+  | 'knee'
+  | 'bottom'
+  | 'coatLength'
+  | 'halfBack'
+  | 'crossFront'
+  | 'armhole'
+  | 'kameezLength'
+  | 'damman'
+  | 'chaak'
+  | 'arm'
+  | 'mori'
+  | 'neckFront'
+  | 'neckBack'
+  | 'shalwarLength'
+  | 'pancha';
+
+export type ExtraMeasurements = Partial<Record<ExtraMeasurementKey, string>>;
+
+export type ExtraStyleOptionKey =
+  | 'psCollarType'
+  | 'psCuffStyle'
+  | 'psShirtFitting'
+  | 'psShirtPocket'
+  | 'psPantPleats'
+  | 'psPantPocket'
+  | 'psBackPocket'
+  | 'coatStyle'
+  | 'coatButtons'
+  | 'coatLapel'
+  | 'coatVent'
+  | 'ladiesNeck'
+  | 'ladiesBottom'
+  | 'ladiesDupatta'
+  | 'ladiesZip'
+  | 'ladiesInner';
+
+export type ExtraStyleOptions = Partial<Record<ExtraStyleOptionKey, string>>;
 
 export interface UserProfile {
   uid: string;
@@ -102,9 +154,12 @@ export interface Customer {
   address: string;
   phone: string;
   avatarColor: string;
+  garmentCategory?: GarmentCategory;
   measurements: Measurements;
+  extraMeasurements?: ExtraMeasurements;
   styleFlags: StyleFlags;
   styleOptions: StyleOptions;
+  extraStyleOptions?: ExtraStyleOptions;
   extraInfo: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -130,7 +185,6 @@ export interface Order {
 
 export const EMPTY_MEASUREMENTS: Measurements = {
   qameezLength: '',
-  shirt: '',
   arm: '',
   shoulder: '',
   throat: '',
@@ -178,9 +232,8 @@ export const AVATAR_COLORS = [
   '#4338CA',
 ] as const;
 
-export const MEASUREMENT_KEYS: (keyof Measurements)[] = [
+export const MEASUREMENT_KEYS: Exclude<keyof Measurements, 'shirt'>[] = [
   'qameezLength',
-  'shirt',
   'arm',
   'shoulder',
   'throat',
@@ -191,6 +244,139 @@ export const MEASUREMENT_KEYS: (keyof Measurements)[] = [
   'pancha',
   'cuffWidth',
   'cuffHeight',
+];
+
+export const OPTIONAL_GENTS_MEASUREMENT_KEYS = new Set<string>([
+  'cuffWidth',
+  'cuffHeight',
+]);
+
+export const PANT_SHIRT_MEASUREMENT_KEYS: ExtraMeasurementKey[] = [
+  'shirtLength',
+  'chest',
+  'waist',
+  'shoulder',
+  'sleeve',
+  'collar',
+  'cuff',
+  'pantLength',
+  'pantWaist',
+  'hip',
+  'thigh',
+  'knee',
+  'bottom',
+];
+
+export const COAT_MEASUREMENT_KEYS: ExtraMeasurementKey[] = [
+  'coatLength',
+  'chest',
+  'waist',
+  'hip',
+  'shoulder',
+  'sleeve',
+  'collar',
+  'halfBack',
+  'crossFront',
+  'armhole',
+];
+
+export const LADIES_MEASUREMENT_KEYS: ExtraMeasurementKey[] = [
+  'kameezLength',
+  'shoulder',
+  'chest',
+  'waist',
+  'hip',
+  'damman',
+  'chaak',
+  'arm',
+  'armhole',
+  'mori',
+  'neckFront',
+  'neckBack',
+  'shalwarLength',
+  'pancha',
+];
+
+export const EXTRA_MEASUREMENT_KEYS: ExtraMeasurementKey[] = [
+  'shirtLength',
+  'chest',
+  'waist',
+  'shoulder',
+  'sleeve',
+  'collar',
+  'cuff',
+  'pantLength',
+  'pantWaist',
+  'hip',
+  'thigh',
+  'knee',
+  'bottom',
+  'coatLength',
+  'halfBack',
+  'crossFront',
+  'armhole',
+  'kameezLength',
+  'damman',
+  'chaak',
+  'arm',
+  'mori',
+  'neckFront',
+  'neckBack',
+  'shalwarLength',
+  'pancha',
+];
+
+export const PANT_SHIRT_STYLE_GROUPS: {
+  key: ExtraStyleOptionKey;
+  options: readonly string[];
+}[] = [
+  { key: 'psCollarType', options: ['Simple', 'Cutaway', 'Button Down'] },
+  { key: 'psCuffStyle', options: ['Single Cuff', 'Double Cuff', 'Cut Cuff'] },
+  { key: 'psShirtFitting', options: ['Slim Fit', 'Regular Fit'] },
+  { key: 'psShirtPocket', options: ['Yes', 'No'] },
+  { key: 'psPantPleats', options: ['No Pleats', 'Single Pleat', 'Double Pleat'] },
+  { key: 'psPantPocket', options: ['Cross Pocket', 'Straight Pocket'] },
+  { key: 'psBackPocket', options: ['One', 'Two', 'No Pocket'] },
+];
+
+export const COAT_STYLE_GROUPS: {
+  key: ExtraStyleOptionKey;
+  options: readonly string[];
+}[] = [
+  { key: 'coatStyle', options: ['Single Breasted', 'Double Breasted', 'Prince Coat', 'Waistcoat'] },
+  { key: 'coatButtons', options: ['One Button', 'Two Button', 'Three Button'] },
+  { key: 'coatLapel', options: ['Notch Lapel', 'Peak Lapel', 'Shawl Lapel'] },
+  { key: 'coatVent', options: ['Center Vent', 'Side Vent', 'No Vent'] },
+];
+
+export const LADIES_STYLE_GROUPS: {
+  key: ExtraStyleOptionKey;
+  options: readonly string[];
+}[] = [
+  { key: 'ladiesNeck', options: ['Round', 'V-Neck', 'Boat', 'Ban'] },
+  { key: 'ladiesBottom', options: ['Simple Shalwar', 'Trouser', 'Capri', 'Plazo'] },
+  { key: 'ladiesDupatta', options: ['Picot', 'Lace', 'Simple'] },
+  { key: 'ladiesZip', options: ['Back Zip', 'Side Zip', 'No Zip'] },
+  { key: 'ladiesInner', options: ['With Inner', 'No Inner'] },
+];
+
+export const EXTRA_STYLE_OPTION_KEYS: ExtraStyleOptionKey[] = [
+  'psCollarType',
+  'psCuffStyle',
+  'psShirtFitting',
+  'psShirtPocket',
+  'psPantPleats',
+  'psPantPocket',
+  'psBackPocket',
+  'coatStyle',
+  'coatButtons',
+  'coatLapel',
+  'coatVent',
+  'ladiesNeck',
+  'ladiesBottom',
+  'ladiesDupatta',
+  'ladiesZip',
+  'ladiesInner',
 ];
 
 export const STYLE_FLAG_KEYS: (keyof StyleFlags)[] = [

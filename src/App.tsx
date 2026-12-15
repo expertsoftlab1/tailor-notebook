@@ -329,7 +329,7 @@ function TailorAppShell() {
             }}
             onSave={async (input) => {
               if (editingCustomer) {
-                await updateCustomer(user.uid, editingCustomer.id, input);
+                await updateCustomer(user.uid, editingCustomer.id, input, editingCustomer);
               } else {
                 await createCustomer(user.uid, profile.nextCustomerSeq || 1, input);
               }
