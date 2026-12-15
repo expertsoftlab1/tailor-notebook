@@ -672,3 +672,291 @@ export async function deleteDailyScheduleEntry(uid: string, entryId: string): Pr
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export interface BackupImportResult {
+  importedCustomers: number;
+  importedOrders: number;
+  importedDaily: number;
+  skippedCustomers: number;
+}
+
+function isValidOrderStatus(val: unknown): val is OrderStatus {
+  return val === 'pending' || val === 'stitching' || val === 'ready' || val === 'delivered';
+}
+
+export async function importBackupData(
+  uid: string,
+  profile: UserProfile,
+  existingCustomers: Customer[],
+  existingOrders: Order[],
+  existingDaily: DailyScheduleEntry[],
+  rawJsonText: string,
+): Promise<BackupImportResult> {
+  const parsed = JSON.parse(rawJsonText) as {
+    shopProfile?: {
+      displayName?: string;
+      shopName?: string;
+      shopSubName?: string;
+      phone?: string;
+      dailySuitLimit?: number;
+    };
+    customers?: Partial<Customer>[];
+    orders?: Partial<Order>[];
+    dailyEntries?: Partial<DailyScheduleEntry>[];
+  };
+
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.customers)) {
+    throw new Error('INVALID_BACKUP_FORMAT');
+  }
+
+  const existingCustomerByKey = new Map<string, string>();
+  for (const c of existingCustomers) {
+    const key = `${c.name.trim().toLowerCase()}|${(c.phone || '').trim()}|${(c.serialNumber || '').trim()}`;
+    existingCustomerByKey.set(key, c.id);
+  }
+
+  const idMap = new Map<string, string>();
+  let nextCustSeq = Math.max(1, Number(profile.nextCustomerSeq) || 1);
+  let importedCustomers = 0;
+  let skippedCustomers = 0;
+
+  const customerOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+
+  for (const raw of parsed.customers) {
+    const cleanName = clampStr(raw?.name, LIMITS.CUSTOMER_NAME);
+    if (!cleanName) continue;
+
+    const cleanPhone = clampStr(raw?.phone, LIMITS.PHONE);
+    const cleanSerial =
+      clampStr(raw?.serialNumber, LIMITS.SERIAL_NUMBER) || String(nextCustSeq);
+    const dedupeKey = `${cleanName.toLowerCase()}|${cleanPhone}|${cleanSerial}`;
+
+    const matchedExistingId = existingCustomerByKey.get(dedupeKey);
+    if (matchedExistingId) {
+      if (raw?.id) idMap.set(String(raw.id), matchedExistingId);
+      skippedCustomers += 1;
+      continue;
+    }
+
+    const newId = makeDocId('cust');
+    if (raw?.id) idMap.set(String(raw.id), newId);
+    existingCustomerByKey.set(dedupeKey, newId);
+
+    const validColor =
+      raw?.avatarColor &&
+      AVATAR_COLORS.includes(raw.avatarColor as (typeof AVATAR_COLORS)[number])
+        ? raw.avatarColor
+        : AVATAR_COLORS[importedCustomers % AVATAR_COLORS.length];
+
+    customerOps.push({
+      id: newId,
+      payload: {
+        ownerId: uid,
+        customerNumber: nextCustSeq,
+        serialNumber: cleanSerial,
+        name: cleanName,
+        nick: clampStr(raw?.nick, LIMITS.NICK),
+        address: clampStr(raw?.address, LIMITS.ADDRESS),
+        phone: cleanPhone,
+        avatarColor: validColor,
+        measurements: sanitizeMeasurements(raw?.measurements || {}),
+        styleFlags: sanitizeStyleFlags(raw?.styleFlags || {}),
+        styleOptions: sanitizeStyleOptions(raw?.styleOptions || {}),
+        extraInfo: clampStr(raw?.extraInfo, LIMITS.EXTRA_INFO),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+    });
+
+    nextCustSeq += 1;
+    importedCustomers += 1;
+  }
+
+  for (let i = 0; i < customerOps.length; i += 350) {
+    const chunk = customerOps.slice(i, i + 350);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.set(doc(db, 'users', uid, 'customers', op.id), op.payload);
+    }
+    try {
+      await awaitMutation(batch.commit());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/customers`);
+    }
+  }
+
+  if (importedCustomers > 0) {
+    try {
+      await awaitMutation(
+        updateDoc(doc(db, 'users', uid), {
+          nextCustomerSeq: nextCustSeq,
+          lastBackupAt: new Date().toISOString().slice(0, 64),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    }
+  }
+
+  // Import orders linked to mapped/existing customers
+  const existingOrderKeys = new Set<string>(
+    existingOrders.map(
+      (o) =>
+        `${o.customerId}|${o.garmentType.trim().toLowerCase()}|${o.totalAmount}|${o.deliveryDate}`,
+    ),
+  );
+  let nextOrdSeq = Math.max(1, Number(profile.nextOrderSeq) || 1);
+  let importedOrders = 0;
+  const orderOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+
+  if (Array.isArray(parsed.orders)) {
+    for (const raw of parsed.orders) {
+      const oldCustId = raw?.customerId ? String(raw.customerId) : '';
+      const mappedCustomerId =
+        idMap.get(oldCustId) ||
+        (existingCustomers.some((c) => c.id === oldCustId) ? oldCustId : '');
+      if (!mappedCustomerId) continue;
+
+      const cleanName = clampStr(raw?.customerName, LIMITS.CUSTOMER_NAME);
+      if (!cleanName) continue;
+
+      const garmentType =
+        clampStr(raw?.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez';
+      const total = Math.max(0, Math.min(10000000, Number(raw?.totalAmount) || 0));
+      const advance = Math.max(0, Math.min(total, Number(raw?.advancePaid) || 0));
+      const suits = Math.max(1, Math.min(100, Math.floor(Number(raw?.suitCount) || 1)));
+      const deliveryDate = clampStr(raw?.deliveryDate, LIMITS.DELIVERY_DATE);
+      const status: OrderStatus = isValidOrderStatus(raw?.status) ? raw.status : 'pending';
+
+      const orderKey = `${mappedCustomerId}|${garmentType.toLowerCase()}|${total}|${deliveryDate}`;
+      if (existingOrderKeys.has(orderKey)) continue;
+      existingOrderKeys.add(orderKey);
+
+      orderOps.push({
+        id: makeDocId('ord'),
+        payload: {
+          ownerId: uid,
+          orderNumber: nextOrdSeq,
+          customerId: mappedCustomerId,
+          customerName: cleanName,
+          customerPhone: clampStr(raw?.customerPhone, LIMITS.PHONE),
+          garmentType,
+          suitCount: suits,
+          totalAmount: total,
+          advancePaid: advance,
+          status,
+          deliveryDate,
+          notes: clampStr(raw?.notes, LIMITS.ORDER_NOTES),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+      nextOrdSeq += 1;
+      importedOrders += 1;
+    }
+  }
+
+  for (let i = 0; i < orderOps.length; i += 350) {
+    const chunk = orderOps.slice(i, i + 350);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.set(doc(db, 'users', uid, 'orders', op.id), op.payload);
+    }
+    try {
+      await awaitMutation(batch.commit());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/orders`);
+    }
+  }
+
+  if (importedOrders > 0) {
+    try {
+      await awaitMutation(
+        updateDoc(doc(db, 'users', uid), {
+          nextOrderSeq: nextOrdSeq,
+          lastBackupAt: new Date().toISOString().slice(0, 64),
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+    }
+  }
+
+  // Import daily schedule entries if included
+  const existingDailyKeys = new Set<string>(
+    existingDaily.map(
+      (d) => `${d.date}|${d.customerName.trim().toLowerCase()}|${d.suitCount}`,
+    ),
+  );
+  let importedDaily = 0;
+  const dailyOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+
+  if (Array.isArray(parsed.dailyEntries)) {
+    for (const raw of parsed.dailyEntries) {
+      const dateStr = typeof raw?.date === 'string' ? raw.date.trim() : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+      const cleanName = clampStr(raw?.customerName, LIMITS.CUSTOMER_NAME);
+      if (!cleanName) continue;
+      const suits = Math.max(1, Math.min(50, Math.floor(Number(raw?.suitCount) || 1)));
+      const dKey = `${dateStr}|${cleanName.toLowerCase()}|${suits}`;
+      if (existingDailyKeys.has(dKey)) continue;
+      existingDailyKeys.add(dKey);
+
+      dailyOps.push({
+        id: makeDocId('sch'),
+        payload: {
+          ownerId: uid,
+          date: dateStr,
+          customerName: cleanName,
+          suitCount: suits,
+          completed: Boolean(raw?.completed),
+          notes: clampStr(raw?.notes, LIMITS.SCHEDULE_NOTES),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+      importedDaily += 1;
+    }
+  }
+
+  for (let i = 0; i < dailyOps.length; i += 350) {
+    const chunk = dailyOps.slice(i, i + 350);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.set(doc(db, 'users', uid, 'dailySchedule', op.id), op.payload);
+    }
+    try {
+      await awaitMutation(batch.commit());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/dailySchedule`);
+    }
+  }
+
+  // Restore shop profile details if current profile is still on defaults
+  if (
+    parsed.shopProfile &&
+    (!profile.shopSubName && !profile.phone && profile.shopName === 'Expert Tailor NoteBook')
+  ) {
+    const importedShopName = clampStr(parsed.shopProfile.shopName, LIMITS.SHOP_NAME);
+    const importedSubName = clampStr(parsed.shopProfile.shopSubName, LIMITS.SHOP_SUB_NAME);
+    const importedPhone = clampStr(parsed.shopProfile.phone, LIMITS.PHONE);
+    if (importedShopName || importedSubName || importedPhone) {
+      await updateUserProfileInfo(uid, {
+        displayName: clampStr(parsed.shopProfile.displayName, LIMITS.DISPLAY_NAME) || profile.displayName,
+        shopName: importedShopName || profile.shopName,
+        shopSubName: importedSubName,
+        phone: importedPhone,
+      });
+    }
+  }
+
+  return {
+    importedCustomers,
+    importedOrders,
+    importedDaily,
+    skippedCustomers,
+  };
+}
+

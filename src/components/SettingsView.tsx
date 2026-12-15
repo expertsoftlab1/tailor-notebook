@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Check,
   CloudUpload,
@@ -11,12 +11,15 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
+  Upload,
   X,
 } from 'lucide-react';
 import { Translations } from '../i18n';
+import { BackupImportResult } from '../services/tailorService';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   Customer,
+  DailyScheduleEntry,
   LIMITS,
   LanguageCode,
   MeasurementUnit,
@@ -29,6 +32,7 @@ interface SettingsViewProps {
   profile: UserProfile;
   customers: Customer[];
   orders: Order[];
+  dailyEntries: DailyScheduleEntry[];
   onUpdateProfileInfo: (data: {
     displayName: string;
     shopName: string;
@@ -41,6 +45,7 @@ interface SettingsViewProps {
     keepScreenOn: boolean;
   }) => Promise<void>;
   onSyncBackup: () => Promise<void>;
+  onImportBackup: (rawJson: string) => Promise<BackupImportResult>;
   onLogout: () => Promise<void>;
 }
 
@@ -49,9 +54,11 @@ export function SettingsView({
   profile,
   customers,
   orders,
+  dailyEntries,
   onUpdateProfileInfo,
   onUpdatePreferences,
   onSyncBackup,
+  onImportBackup,
   onLogout,
 }: SettingsViewProps) {
   const [editingProfile, setEditingProfile] = useState(false);
@@ -61,8 +68,14 @@ export function SettingsView({
   const [phone, setPhone] = useState(profile.phone || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [infoModal, setInfoModal] = useState<'privacy' | 'terms' | null>(null);
   const [copiedApp, setCopiedApp] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const initials = (profile.displayName || profile.email || 'T')
     .trim()
@@ -96,12 +109,14 @@ export function SettingsView({
       exportedAt: new Date().toISOString(),
       shopProfile: {
         shopName: profile.shopName,
+        shopSubName: profile.shopSubName || '',
         displayName: profile.displayName,
         phone: profile.phone,
         email: profile.email,
       },
       customers,
       orders,
+      dailyEntries,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -112,6 +127,35 @@ export function SettingsView({
     a.download = `tailor-notebook-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImporting(true);
+    setImportStatus(null);
+    try {
+      const text = await file.text();
+      const res = await onImportBackup(text);
+      const summaryParts = [
+        `${res.importedCustomers} ${t.customers.countLabel}`,
+      ];
+      if (res.importedOrders > 0) summaryParts.push(`${res.importedOrders} orders`);
+      if (res.importedDaily > 0) summaryParts.push(`${res.importedDaily} daily`);
+      setImportStatus({
+        type: 'success',
+        text: `${t.settings.importSuccess} ${summaryParts.join(', ')}`,
+      });
+    } catch {
+      setImportStatus({
+        type: 'error',
+        text: t.settings.importInvalid,
+      });
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleShareApp = async () => {
@@ -296,6 +340,42 @@ export function SettingsView({
               {customers.length}C / {orders.length}O
             </span>
           </button>
+
+          {/* Import JSON */}
+          <div className="py-3.5 space-y-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 rounded-xl px-1 py-0.5 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <div className="flex items-center gap-3">
+                <Upload className="w-5 h-5 text-[#2E3A78] shrink-0" />
+                <span className="text-sm font-medium text-slate-800">
+                  {importing ? t.settings.importing : t.settings.importJson}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-[#2E3A78]">.json</span>
+            </button>
+            {importStatus && (
+              <p
+                className={`text-xs font-medium px-2.5 py-2 rounded-xl ${
+                  importStatus.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {importStatus.text}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Personalize */}

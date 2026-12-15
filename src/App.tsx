@@ -18,6 +18,7 @@ import {
   deleteDailyScheduleEntry,
   deleteOrder,
   ensureUserProfile,
+  importBackupData,
   subscribeCustomers,
   subscribeDailySchedule,
   subscribeOrders,
@@ -467,9 +468,13 @@ function TailorAppShell() {
             profile={profile}
             customers={customers}
             orders={orders}
+            dailyEntries={dailyEntries}
             onUpdateProfileInfo={(data) => updateUserProfileInfo(user.uid, data)}
             onUpdatePreferences={(prefs) => updateUserPreferences(user.uid, prefs)}
             onSyncBackup={() => touchLastBackup(user.uid)}
+            onImportBackup={(rawJson) =>
+              importBackupData(user.uid, profile, customers, orders, dailyEntries, rawJson)
+            }
             onLogout={() => signOut(auth)}
           />
         )}

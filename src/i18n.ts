@@ -194,6 +194,10 @@ export interface Translations {
     centimeters: string;
     backupRecords: string;
     exportJson: string;
+    importJson: string;
+    importing: string;
+    importSuccess: string;
+    importInvalid: string;
     personalize: string;
     keepScreenOn: string;
     keepScreenOnDesc: string;
@@ -430,6 +434,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       centimeters: 'Centimeters (cm)',
       backupRecords: 'Backup Records',
       exportJson: 'Export Backup (JSON)',
+      importJson: 'Import Backup (JSON)',
+      importing: 'Importing backup...',
+      importSuccess: 'Backup restored:',
+      importInvalid: 'Please select a valid Tailor NoteBook JSON backup file.',
       personalize: 'Personalize',
       keepScreenOn: 'Keep Screen On',
       keepScreenOnDesc: 'Prevent screen timeout while taking measurements',
@@ -664,6 +672,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       centimeters: 'سینٹی میٹر (cm)',
       backupRecords: 'ریکارڈ بیک اپ',
       exportJson: 'بیک اپ ڈاؤن لوڈ (JSON)',
+      importJson: 'بیک اپ واپس لائیں (JSON)',
+      importing: 'ریکارڈ منتقل ہو رہا ہے...',
+      importSuccess: 'ریکارڈ منتقل ہو گیا:',
+      importInvalid: 'براہ کرم درست JSON بیک اپ فائل منتخب کریں۔',
       personalize: 'ذاتی ترجیحات',
       keepScreenOn: 'اسکرین آن رکھیں',
       keepScreenOnDesc: 'ناپ لیتے وقت اسکرین بند نہ ہو',
