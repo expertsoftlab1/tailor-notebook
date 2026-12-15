@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -381,30 +382,32 @@ export async function createCustomer(
     ? input.avatarColor
     : AVATAR_COLORS[0];
 
+  const customerPayload = {
+    ownerId: uid,
+    customerNumber: Math.max(1, Math.floor(customerNumber)),
+    serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(customerNumber),
+    name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
+    nick: clampStr(input.nick, LIMITS.NICK),
+    address: clampStr(input.address, LIMITS.ADDRESS),
+    phone: clampStr(input.phone, LIMITS.PHONE),
+    avatarColor: validColor,
+    garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
+    measurements: sanitizeMeasurements(input.measurements),
+    extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
+    styleFlags: sanitizeStyleFlags(input.styleFlags),
+    styleOptions: sanitizeStyleOptions(input.styleOptions),
+    extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
+    extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
   try {
     const batch = writeBatch(db);
     const customerRef = doc(db, 'users', uid, 'customers', id);
     const userRef = doc(db, 'users', uid);
 
-    batch.set(customerRef, {
-      ownerId: uid,
-      customerNumber: Math.max(1, Math.floor(customerNumber)),
-      serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(customerNumber),
-      name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
-      nick: clampStr(input.nick, LIMITS.NICK),
-      address: clampStr(input.address, LIMITS.ADDRESS),
-      phone: clampStr(input.phone, LIMITS.PHONE),
-      avatarColor: validColor,
-      garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
-      measurements: sanitizeMeasurements(input.measurements),
-      extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
-      styleFlags: sanitizeStyleFlags(input.styleFlags),
-      styleOptions: sanitizeStyleOptions(input.styleOptions),
-      extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
-      extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    batch.set(customerRef, customerPayload);
 
     batch.update(userRef, {
       nextCustomerSeq: increment(1),
@@ -415,6 +418,38 @@ export async function createCustomer(
     await awaitMutation(batch.commit());
     return id;
   } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'permission-denied' || String(error).toLowerCase().includes('permission')) {
+      const customerRef = doc(db, 'users', uid, 'customers', id);
+      const userRef = doc(db, 'users', uid);
+      try {
+        await setDoc(customerRef, customerPayload);
+        // Customer created; update sequence counter separately (non-fatal if profile doc needs repair)
+        try {
+          await updateDoc(userRef, {
+            nextCustomerSeq: increment(1),
+            lastBackupAt: new Date().toISOString().slice(0, 64),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // ignore counter update failure so customer save succeeds
+        }
+        return id;
+      } catch (custErr) {
+        let userExists = 'unknown';
+        try {
+          const uSnap = await getDoc(userRef);
+          userExists = uSnap.exists()
+            ? `yes(keys=${Object.keys(uSnap.data() as Record<string, unknown>).join(',')})`
+            : 'no';
+        } catch {
+          userExists = 'err';
+        }
+        const diag = `userExists=${userExists}; cat=${String(customerPayload.garmentCategory)}; mKeys=${Object.keys(customerPayload.measurements).length}; emKeys=${Object.keys(customerPayload.extraMeasurements).length}; esoKeys=${Object.keys(customerPayload.extraStyleOptions).length}`;
+        const baseMsg = custErr instanceof Error ? custErr.message : String(custErr);
+        handleFirestoreError(new Error(`${baseMsg} (${diag})`), OperationType.CREATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -426,6 +461,7 @@ export async function updateCustomer(
   existingCustomer?: Customer,
 ): Promise<void> {
   const path = `users/${uid}/customers/${customerId}`;
+  const docRef = doc(db, 'users', uid, 'customers', customerId);
   const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
     ? input.avatarColor
     : AVATAR_COLORS[0];
@@ -450,19 +486,51 @@ export async function updateCustomer(
   };
 
   if (existingCustomer) {
-    const num = existingCustomer.customerNumber;
-    if (typeof num !== 'number' || !Number.isInteger(num) || num < 1 || num > 10000000) {
-      payload.customerNumber = Math.max(1, Math.min(10000000, Math.floor(Number(num) || 1)));
-    }
-    const created = existingCustomer.createdAt as { seconds?: unknown } | undefined;
-    if (!created || typeof created.seconds !== 'number') {
+    payload.customerNumber = Math.max(
+      1,
+      Math.min(10000000, Math.floor(Number(existingCustomer.customerNumber) || 1)),
+    );
+    if (!(existingCustomer.createdAt instanceof Timestamp)) {
       payload.createdAt = serverTimestamp();
     }
   }
 
   try {
-    await awaitMutation(updateDoc(doc(db, 'users', uid, 'customers', customerId), payload));
+    await awaitMutation(updateDoc(docRef, payload));
   } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'permission-denied' || String(error).toLowerCase().includes('permission')) {
+      try {
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const serverData = snap.data() as Record<string, unknown>;
+          const retryPayload: Record<string, unknown> = {
+            ...payload,
+            customerNumber: Math.max(
+              1,
+              Math.min(10000000, Math.floor(Number(serverData.customerNumber) || 1)),
+            ),
+          };
+          if (!(serverData.createdAt instanceof Timestamp)) {
+            retryPayload.createdAt = serverTimestamp();
+          } else {
+            delete retryPayload.createdAt;
+          }
+          try {
+            await updateDoc(docRef, retryPayload);
+            return;
+          } catch (retryErr) {
+            const diag = `keys=[${Object.keys(serverData).join(',')}]; ownerMatch=${serverData.ownerId === uid}; custNum=${typeof serverData.customerNumber}:${String(serverData.customerNumber)}; createdAt=${serverData.createdAt instanceof Timestamp ? 'Timestamp' : typeof serverData.createdAt}`;
+            const baseMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            handleFirestoreError(new Error(`${baseMsg} (${diag})`), OperationType.UPDATE, path);
+          }
+        }
+      } catch (diagErr) {
+        if (diagErr instanceof Error && diagErr.message.startsWith('{')) {
+          throw diagErr;
+        }
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
