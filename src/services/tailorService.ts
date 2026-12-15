@@ -382,10 +382,14 @@ export async function createCustomer(
     ? input.avatarColor
     : AVATAR_COLORS[0];
 
-  const customerPayload = {
+  const cleanCustNum = Math.max(1, Math.min(10000000, Math.floor(Number(customerNumber) || 1)));
+  const cleanExtraMeas = sanitizeExtraMeasurements(input.extraMeasurements);
+  const cleanExtraOpts = sanitizeExtraStyleOptions(input.extraStyleOptions);
+
+  const customerPayload: Record<string, unknown> = {
     ownerId: uid,
-    customerNumber: Math.max(1, Math.floor(customerNumber)),
-    serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(customerNumber),
+    customerNumber: cleanCustNum,
+    serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(cleanCustNum),
     name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
     nick: clampStr(input.nick, LIMITS.NICK),
     address: clampStr(input.address, LIMITS.ADDRESS),
@@ -393,14 +397,19 @@ export async function createCustomer(
     avatarColor: validColor,
     garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
     measurements: sanitizeMeasurements(input.measurements),
-    extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
     styleFlags: sanitizeStyleFlags(input.styleFlags),
     styleOptions: sanitizeStyleOptions(input.styleOptions),
-    extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
     extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+
+  if (Object.keys(cleanExtraMeas).length > 0) {
+    customerPayload.extraMeasurements = cleanExtraMeas;
+  }
+  if (Object.keys(cleanExtraOpts).length > 0) {
+    customerPayload.extraStyleOptions = cleanExtraOpts;
+  }
 
   try {
     const batch = writeBatch(db);
@@ -445,7 +454,9 @@ export async function createCustomer(
         } catch {
           userExists = 'err';
         }
-        const diag = `userExists=${userExists}; cat=${String(customerPayload.garmentCategory)}; mKeys=${Object.keys(customerPayload.measurements).length}; emKeys=${Object.keys(customerPayload.extraMeasurements).length}; esoKeys=${Object.keys(customerPayload.extraStyleOptions).length}`;
+        const measObj = customerPayload.measurements as Record<string, unknown>;
+        const soObj = customerPayload.styleOptions as Record<string, unknown>;
+        const diag = `userExists=${userExists}; custNum=${cleanCustNum}; serialLen=${String(customerPayload.serialNumber).length}; nameLen=${String(customerPayload.name).length}; cat=${String(customerPayload.garmentCategory)}; mKeys=${Object.keys(measObj).join(',')}; so=${Object.values(soObj).join('|')}; emKeys=${Object.keys(cleanExtraMeas).length}; esoKeys=${Object.keys(cleanExtraOpts).length}`;
         const baseMsg = custErr instanceof Error ? custErr.message : String(custErr);
         handleFirestoreError(new Error(`${baseMsg} (${diag})`), OperationType.CREATE, path);
       }

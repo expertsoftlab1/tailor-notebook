@@ -27,45 +27,299 @@ service cloud.firestore {
       return resource.data;
     }
 
-    match /users/{userId} {
-      function isValidUserProfile(data) {
-        return data.keys().hasAll([
-          'uid', 'email', 'displayName', 'shopName', 'phone',
-          'language', 'unit', 'keepScreenOn', 'nextCustomerSeq',
-          'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'uid', 'email', 'displayName', 'shopName', 'shopSubName', 'phone',
-          'language', 'unit', 'keepScreenOn', 'dailySuitLimit', 'nextCustomerSeq',
-          'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
-        ]) &&
-        data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128 &&
-        data.email is string && data.email.size() <= 254 &&
-        data.displayName is string && data.displayName.size() <= 100 &&
-        data.shopName is string && data.shopName.size() <= 120 &&
-        (!('shopSubName' in data) || (data.shopSubName is string && data.shopSubName.size() <= 160)) &&
-        data.phone is string && data.phone.size() <= 30 &&
-        data.language in ['en', 'ur'] &&
-        data.unit in ['in', 'cm'] &&
-        data.keepScreenOn is bool &&
-        (!('dailySuitLimit' in data) || (data.dailySuitLimit is int && data.dailySuitLimit >= 1 && data.dailySuitLimit <= 50)) &&
-        data.nextCustomerSeq is int && data.nextCustomerSeq >= 1 && data.nextCustomerSeq <= 10000000 &&
-        data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 10000000 &&
-        data.lastBackupAt is string && data.lastBackupAt.size() <= 64 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-      }
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'language', 'unit', 'keepScreenOn', 'nextCustomerSeq',
+        'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'shopName', 'shopSubName', 'phone',
+        'language', 'unit', 'keepScreenOn', 'dailySuitLimit', 'nextCustomerSeq',
+        'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+      data.email is string && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 100 &&
+      data.shopName is string && data.shopName.size() <= 120 &&
+      (!('shopSubName' in data) || (data.shopSubName is string && data.shopSubName.size() <= 160)) &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.language in ['en', 'ur'] &&
+      data.unit in ['in', 'cm'] &&
+      data.keepScreenOn is bool &&
+      (!('dailySuitLimit' in data) || (data.dailySuitLimit is int && data.dailySuitLimit >= 1 && data.dailySuitLimit <= 50)) &&
+      data.nextCustomerSeq is int && data.nextCustomerSeq >= 1 && data.nextCustomerSeq <= 10000000 &&
+      data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 10000000 &&
+      data.lastBackupAt is string && data.lastBackupAt.size() <= 64 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
 
+    function isOptStr(m, key, maxLen) {
+      return !(key in m) || (m[key] is string && m[key].size() <= maxLen);
+    }
+
+    function isReqMeasure(m, key) {
+      return m[key] is string && m[key].size() <= 16;
+    }
+
+    function isValidMeasurements(m) {
+      return m is map &&
+      m.keys().hasAll([
+        'qameezLength', 'arm', 'shoulder', 'throat',
+        'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
+        'cuffWidth', 'cuffHeight'
+      ]) &&
+      m.keys().hasOnly([
+        'qameezLength', 'shirt', 'arm', 'shoulder', 'throat',
+        'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
+        'cuffWidth', 'cuffHeight'
+      ]) &&
+      isReqMeasure(m, 'qameezLength') &&
+      isOptStr(m, 'shirt', 16) &&
+      isReqMeasure(m, 'arm') &&
+      isReqMeasure(m, 'shoulder') &&
+      isReqMeasure(m, 'throat') &&
+      isReqMeasure(m, 'chest') &&
+      isReqMeasure(m, 'fitting') &&
+      isReqMeasure(m, 'ghera') &&
+      isReqMeasure(m, 'shalwar') &&
+      isReqMeasure(m, 'pancha') &&
+      isReqMeasure(m, 'cuffWidth') &&
+      isReqMeasure(m, 'cuffHeight');
+    }
+
+    function isValidExtraMeasurementsGroupA(m) {
+      return isOptStr(m, 'shirtLength', 16) &&
+      isOptStr(m, 'chest', 16) &&
+      isOptStr(m, 'waist', 16) &&
+      isOptStr(m, 'shoulder', 16) &&
+      isOptStr(m, 'sleeve', 16) &&
+      isOptStr(m, 'collar', 16) &&
+      isOptStr(m, 'cuff', 16) &&
+      isOptStr(m, 'pantLength', 16) &&
+      isOptStr(m, 'pantWaist', 16) &&
+      isOptStr(m, 'hip', 16);
+    }
+
+    function isValidExtraMeasurementsGroupB(m) {
+      return isOptStr(m, 'thigh', 16) &&
+      isOptStr(m, 'knee', 16) &&
+      isOptStr(m, 'bottom', 16) &&
+      isOptStr(m, 'coatLength', 16) &&
+      isOptStr(m, 'halfBack', 16) &&
+      isOptStr(m, 'crossFront', 16) &&
+      isOptStr(m, 'armhole', 16) &&
+      isOptStr(m, 'kameezLength', 16);
+    }
+
+    function isValidExtraMeasurementsGroupC(m) {
+      return isOptStr(m, 'damman', 16) &&
+      isOptStr(m, 'chaak', 16) &&
+      isOptStr(m, 'arm', 16) &&
+      isOptStr(m, 'mori', 16) &&
+      isOptStr(m, 'neckFront', 16) &&
+      isOptStr(m, 'neckBack', 16) &&
+      isOptStr(m, 'shalwarLength', 16) &&
+      isOptStr(m, 'pancha', 16);
+    }
+
+    function isValidExtraMeasurements(m) {
+      return m is map &&
+      m.keys().hasOnly([
+        'shirtLength', 'chest', 'waist', 'shoulder', 'sleeve', 'collar', 'cuff',
+        'pantLength', 'pantWaist', 'hip', 'thigh', 'knee', 'bottom',
+        'coatLength', 'halfBack', 'crossFront', 'armhole',
+        'kameezLength', 'damman', 'chaak', 'arm', 'mori',
+        'neckFront', 'neckBack', 'shalwarLength', 'pancha'
+      ]) &&
+      isValidExtraMeasurementsGroupA(m) &&
+      isValidExtraMeasurementsGroupB(m) &&
+      isValidExtraMeasurementsGroupC(m);
+    }
+
+    function isValidStyleFlags(f) {
+      return f is map &&
+      f.keys().hasAll([
+        'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
+        'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
+      ]) &&
+      f.keys().hasOnly([
+        'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
+        'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
+      ]) &&
+      f.doubleStitch is bool &&
+      f.design is bool &&
+      f.frontPocket is bool &&
+      f.zipHip is bool &&
+      f.qaf is bool &&
+      f.roundArm is bool &&
+      f.stud is bool &&
+      f.chakStrip is bool &&
+      f.trouserPocket is bool &&
+      f.silkThread is bool &&
+      f.netJali is bool;
+    }
+
+    function isValidStyleOptions(o) {
+      return o is map &&
+      o.keys().hasAll([
+        'typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType',
+        'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha'
+      ]) &&
+      o.keys().hasOnly([
+        'typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType',
+        'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha'
+      ]) &&
+      o.typeOfGala in ['', 'Collar', 'Baan'] &&
+      o.typeOfGhara in ['', 'Round', 'Choras'] &&
+      o.typeOfShalwar in ['', 'Shalwar Simple', 'Shalwar Trouser'] &&
+      o.buttonType in ['', 'Simple', 'Stylish'] &&
+      o.sidePockets in ['', 'One', 'Two', 'No Pocket'] &&
+      o.frontPocket in ['', 'Yes', 'No'] &&
+      o.shalwarPocket in ['', 'Yes', 'No'] &&
+      o.typeOfStitch in ['', 'Single Stitch', 'Double Stitch'] &&
+      o.typeOfPancha in ['', 'Simple', 'Jali', 'Kanta', 'Jali + Kanta'];
+    }
+
+    function isValidExtraStyleOptionsGroupA(o) {
+      return isOptStr(o, 'psCollarType', 40) &&
+      isOptStr(o, 'psCuffStyle', 40) &&
+      isOptStr(o, 'psShirtFitting', 40) &&
+      isOptStr(o, 'psShirtPocket', 40) &&
+      isOptStr(o, 'psPantPleats', 40) &&
+      isOptStr(o, 'psPantPocket', 40) &&
+      isOptStr(o, 'psBackPocket', 40) &&
+      isOptStr(o, 'coatStyle', 40);
+    }
+
+    function isValidExtraStyleOptionsGroupB(o) {
+      return isOptStr(o, 'coatButtons', 40) &&
+      isOptStr(o, 'coatLapel', 40) &&
+      isOptStr(o, 'coatVent', 40) &&
+      isOptStr(o, 'ladiesNeck', 40) &&
+      isOptStr(o, 'ladiesBottom', 40) &&
+      isOptStr(o, 'ladiesDupatta', 40) &&
+      isOptStr(o, 'ladiesZip', 40) &&
+      isOptStr(o, 'ladiesInner', 40);
+    }
+
+    function isValidExtraStyleOptions(o) {
+      return o is map &&
+      o.keys().hasOnly([
+        'psCollarType', 'psCuffStyle', 'psShirtFitting', 'psShirtPocket',
+        'psPantPleats', 'psPantPocket', 'psBackPocket',
+        'coatStyle', 'coatButtons', 'coatLapel', 'coatVent',
+        'ladiesNeck', 'ladiesBottom', 'ladiesDupatta', 'ladiesZip', 'ladiesInner'
+      ]) &&
+      isValidExtraStyleOptionsGroupA(o) &&
+      isValidExtraStyleOptionsGroupB(o);
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone',
+        'avatarColor', 'measurements', 'styleFlags', 'styleOptions',
+        'extraInfo', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+      data.customerNumber is int && data.customerNumber >= 1 && data.customerNumber <= 10000000 &&
+      data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 30 &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+      data.nick is string && data.nick.size() <= 80 &&
+      data.address is string && data.address.size() <= 200 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.avatarColor is string && data.avatarColor.size() <= 32 &&
+      (!('garmentCategory' in data) || (data.garmentCategory is string && data.garmentCategory in ['gents', 'pant_shirt', 'coat', 'ladies'])) &&
+      isValidMeasurements(data.measurements) &&
+      (!('extraMeasurements' in data) || isValidExtraMeasurements(data.extraMeasurements)) &&
+      isValidStyleFlags(data.styleFlags) &&
+      isValidStyleOptions(data.styleOptions) &&
+      (!('extraStyleOptions' in data) || isValidExtraStyleOptions(data.extraStyleOptions)) &&
+      data.extraInfo is string && data.extraInfo.size() <= 1000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerNumberUpdate() {
+      return (
+        'customerNumber' in existing() &&
+        existing().customerNumber is int &&
+        existing().customerNumber >= 1 &&
+        existing().customerNumber <= 10000000 &&
+        incoming().customerNumber == existing().customerNumber
+      ) || (
+        (!('customerNumber' in existing()) || !(existing().customerNumber is int) || existing().customerNumber < 1 || existing().customerNumber > 10000000) &&
+        incoming().customerNumber >= 1
+      );
+    }
+
+    function isValidCustomerCreatedAtUpdate() {
+      return (
+        'createdAt' in existing() &&
+        existing().createdAt is timestamp &&
+        incoming().createdAt == existing().createdAt
+      ) || (
+        (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+        incoming().createdAt == request.time
+      );
+    }
+
+    function isValidOrder(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+        'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
+        'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+        'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
+        'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+      data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 10000000 &&
+      isValidId(data.customerId) &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+      data.customerPhone is string && data.customerPhone.size() <= 30 &&
+      data.garmentType is string && data.garmentType.size() >= 1 && data.garmentType.size() <= 60 &&
+      data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 100 &&
+      (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 10000000 &&
+      (data.advancePaid is int || data.advancePaid is float) && data.advancePaid >= 0 && data.advancePaid <= data.totalAmount &&
+      data.status in ['pending', 'stitching', 'ready', 'delivered'] &&
+      data.deliveryDate is string && data.deliveryDate.size() <= 32 &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDailyScheduleEntry(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+      data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+      data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 50 &&
+      data.completed is bool &&
+      data.notes is string && data.notes.size() <= 200 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
       allow create: if isValidId(userId) &&
         isVerifiedOwner(userId) &&
-        isValidUserProfile(incoming()) &&
+        isValidUserProfile(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(userId) &&
         isVerifiedOwner(userId) &&
-        isValidUserProfile(incoming()) &&
+        isValidUserProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
@@ -79,163 +333,11 @@ service cloud.firestore {
       allow delete: if false;
 
       match /customers/{customerId} {
-        function isValidMeasurements(m) {
-          return m is map &&
-          m.keys().hasAll([
-            'qameezLength', 'arm', 'shoulder', 'throat',
-            'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
-            'cuffWidth', 'cuffHeight'
-          ]) &&
-          m.keys().hasOnly([
-            'qameezLength', 'shirt', 'arm', 'shoulder', 'throat',
-            'chest', 'fitting', 'ghera', 'shalwar', 'pancha',
-            'cuffWidth', 'cuffHeight'
-          ]) &&
-          m.qameezLength is string && m.qameezLength.size() <= 16 &&
-          (!('shirt' in m) || (m.shirt is string && m.shirt.size() <= 16)) &&
-          m.arm is string && m.arm.size() <= 16 &&
-          m.shoulder is string && m.shoulder.size() <= 16 &&
-          m.throat is string && m.throat.size() <= 16 &&
-          m.chest is string && m.chest.size() <= 16 &&
-          m.fitting is string && m.fitting.size() <= 16 &&
-          m.ghera is string && m.ghera.size() <= 16 &&
-          m.shalwar is string && m.shalwar.size() <= 16 &&
-          m.pancha is string && m.pancha.size() <= 16 &&
-          m.cuffWidth is string && m.cuffWidth.size() <= 16 &&
-          m.cuffHeight is string && m.cuffHeight.size() <= 16;
-        }
-
-        function isValidExtraMeasurements(m) {
-          return m is map &&
-          m.keys().hasOnly([
-            'shirtLength', 'chest', 'waist', 'shoulder', 'sleeve', 'collar', 'cuff',
-            'pantLength', 'pantWaist', 'hip', 'thigh', 'knee', 'bottom',
-            'coatLength', 'halfBack', 'crossFront', 'armhole',
-            'kameezLength', 'damman', 'chaak', 'arm', 'mori',
-            'neckFront', 'neckBack', 'shalwarLength', 'pancha'
-          ]) &&
-          (!('shirtLength' in m) || (m.shirtLength is string && m.shirtLength.size() <= 16)) &&
-          (!('chest' in m) || (m.chest is string && m.chest.size() <= 16)) &&
-          (!('waist' in m) || (m.waist is string && m.waist.size() <= 16)) &&
-          (!('shoulder' in m) || (m.shoulder is string && m.shoulder.size() <= 16)) &&
-          (!('sleeve' in m) || (m.sleeve is string && m.sleeve.size() <= 16)) &&
-          (!('collar' in m) || (m.collar is string && m.collar.size() <= 16)) &&
-          (!('cuff' in m) || (m.cuff is string && m.cuff.size() <= 16)) &&
-          (!('pantLength' in m) || (m.pantLength is string && m.pantLength.size() <= 16)) &&
-          (!('pantWaist' in m) || (m.pantWaist is string && m.pantWaist.size() <= 16)) &&
-          (!('hip' in m) || (m.hip is string && m.hip.size() <= 16)) &&
-          (!('thigh' in m) || (m.thigh is string && m.thigh.size() <= 16)) &&
-          (!('knee' in m) || (m.knee is string && m.knee.size() <= 16)) &&
-          (!('bottom' in m) || (m.bottom is string && m.bottom.size() <= 16)) &&
-          (!('coatLength' in m) || (m.coatLength is string && m.coatLength.size() <= 16)) &&
-          (!('halfBack' in m) || (m.halfBack is string && m.halfBack.size() <= 16)) &&
-          (!('crossFront' in m) || (m.crossFront is string && m.crossFront.size() <= 16)) &&
-          (!('armhole' in m) || (m.armhole is string && m.armhole.size() <= 16)) &&
-          (!('kameezLength' in m) || (m.kameezLength is string && m.kameezLength.size() <= 16)) &&
-          (!('damman' in m) || (m.damman is string && m.damman.size() <= 16)) &&
-          (!('chaak' in m) || (m.chaak is string && m.chaak.size() <= 16)) &&
-          (!('arm' in m) || (m.arm is string && m.arm.size() <= 16)) &&
-          (!('mori' in m) || (m.mori is string && m.mori.size() <= 16)) &&
-          (!('neckFront' in m) || (m.neckFront is string && m.neckFront.size() <= 16)) &&
-          (!('neckBack' in m) || (m.neckBack is string && m.neckBack.size() <= 16)) &&
-          (!('shalwarLength' in m) || (m.shalwarLength is string && m.shalwarLength.size() <= 16)) &&
-          (!('pancha' in m) || (m.pancha is string && m.pancha.size() <= 16));
-        }
-
-        function isValidStyleFlags(f) {
-          return f is map &&
-          f.keys().hasAll([
-            'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
-            'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
-          ]) &&
-          f.keys().hasOnly([
-            'doubleStitch', 'design', 'frontPocket', 'zipHip', 'qaf',
-            'roundArm', 'stud', 'chakStrip', 'trouserPocket', 'silkThread', 'netJali'
-          ]) &&
-          f.doubleStitch is bool &&
-          f.design is bool &&
-          f.frontPocket is bool &&
-          f.zipHip is bool &&
-          f.qaf is bool &&
-          f.roundArm is bool &&
-          f.stud is bool &&
-          f.chakStrip is bool &&
-          f.trouserPocket is bool &&
-          f.silkThread is bool &&
-          f.netJali is bool;
-        }
-
-        function isValidStyleOptions(o) {
-          return o is map &&
-          o.keys().hasAll(['typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType', 'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha']) &&
-          o.keys().hasOnly(['typeOfGala', 'typeOfGhara', 'typeOfShalwar', 'buttonType', 'sidePockets', 'frontPocket', 'shalwarPocket', 'typeOfStitch', 'typeOfPancha']) &&
-          o.typeOfGala in ['', 'Collar', 'Baan'] &&
-          o.typeOfGhara in ['', 'Round', 'Choras'] &&
-          o.typeOfShalwar in ['', 'Shalwar Simple', 'Shalwar Trouser'] &&
-          o.buttonType in ['', 'Simple', 'Stylish'] &&
-          o.sidePockets in ['', 'One', 'Two', 'No Pocket'] &&
-          o.frontPocket in ['', 'Yes', 'No'] &&
-          o.shalwarPocket in ['', 'Yes', 'No'] &&
-          o.typeOfStitch in ['', 'Single Stitch', 'Double Stitch'] &&
-          o.typeOfPancha in ['', 'Simple', 'Jali', 'Kanta', 'Jali + Kanta'];
-        }
-
-        function isValidExtraStyleOptions(o) {
-          return o is map &&
-          o.keys().hasOnly([
-            'psCollarType', 'psCuffStyle', 'psShirtFitting', 'psShirtPocket',
-            'psPantPleats', 'psPantPocket', 'psBackPocket',
-            'coatStyle', 'coatButtons', 'coatLapel', 'coatVent',
-            'ladiesNeck', 'ladiesBottom', 'ladiesDupatta', 'ladiesZip', 'ladiesInner'
-          ]) &&
-          (!('psCollarType' in o) || (o.psCollarType is string && o.psCollarType.size() <= 40)) &&
-          (!('psCuffStyle' in o) || (o.psCuffStyle is string && o.psCuffStyle.size() <= 40)) &&
-          (!('psShirtFitting' in o) || (o.psShirtFitting is string && o.psShirtFitting.size() <= 40)) &&
-          (!('psShirtPocket' in o) || (o.psShirtPocket is string && o.psShirtPocket.size() <= 40)) &&
-          (!('psPantPleats' in o) || (o.psPantPleats is string && o.psPantPleats.size() <= 40)) &&
-          (!('psPantPocket' in o) || (o.psPantPocket is string && o.psPantPocket.size() <= 40)) &&
-          (!('psBackPocket' in o) || (o.psBackPocket is string && o.psBackPocket.size() <= 40)) &&
-          (!('coatStyle' in o) || (o.coatStyle is string && o.coatStyle.size() <= 40)) &&
-          (!('coatButtons' in o) || (o.coatButtons is string && o.coatButtons.size() <= 40)) &&
-          (!('coatLapel' in o) || (o.coatLapel is string && o.coatLapel.size() <= 40)) &&
-          (!('coatVent' in o) || (o.coatVent is string && o.coatVent.size() <= 40)) &&
-          (!('ladiesNeck' in o) || (o.ladiesNeck is string && o.ladiesNeck.size() <= 40)) &&
-          (!('ladiesBottom' in o) || (o.ladiesBottom is string && o.ladiesBottom.size() <= 40)) &&
-          (!('ladiesDupatta' in o) || (o.ladiesDupatta is string && o.ladiesDupatta.size() <= 40)) &&
-          (!('ladiesZip' in o) || (o.ladiesZip is string && o.ladiesZip.size() <= 40)) &&
-          (!('ladiesInner' in o) || (o.ladiesInner is string && o.ladiesInner.size() <= 40));
-        }
-
-        function isValidCustomer(data) {
-          return data.keys().hasAll([
-            'ownerId', 'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone',
-            'avatarColor', 'measurements', 'styleFlags', 'styleOptions',
-            'extraInfo', 'createdAt', 'updatedAt'
-          ]) &&
-          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
-          data.customerNumber is int && data.customerNumber >= 1 && data.customerNumber <= 10000000 &&
-          data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 30 &&
-          data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
-          data.nick is string && data.nick.size() <= 80 &&
-          data.address is string && data.address.size() <= 200 &&
-          data.phone is string && data.phone.size() <= 30 &&
-          data.avatarColor is string && data.avatarColor.size() <= 32 &&
-          (!('garmentCategory' in data) || (data.garmentCategory is string && data.garmentCategory in ['gents', 'pant_shirt', 'coat', 'ladies'])) &&
-          isValidMeasurements(data.measurements) &&
-          (!('extraMeasurements' in data) || isValidExtraMeasurements(data.extraMeasurements)) &&
-          isValidStyleFlags(data.styleFlags) &&
-          isValidStyleOptions(data.styleOptions) &&
-          (!('extraStyleOptions' in data) || isValidExtraStyleOptions(data.extraStyleOptions)) &&
-          data.extraInfo is string && data.extraInfo.size() <= 1000 &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-        }
-
         allow get: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(customerId) &&
           isVerifiedOwner(userId) &&
-          isValidCustomer(incoming()) &&
+          isValidCustomer(incoming(), userId) &&
           incoming().keys().hasOnly([
             'ownerId', 'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone',
             'avatarColor', 'garmentCategory', 'measurements', 'extraMeasurements',
@@ -247,38 +349,10 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidId(customerId) &&
           isVerifiedOwner(userId) &&
-          isValidCustomer(incoming()) &&
+          isValidCustomer(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
-          (
-            (
-              'customerNumber' in existing() &&
-              existing().customerNumber is int &&
-              existing().customerNumber >= 1 &&
-              existing().customerNumber <= 10000000 &&
-              incoming().customerNumber == existing().customerNumber
-            ) || (
-              (
-                !('customerNumber' in existing()) ||
-                !(existing().customerNumber is int) ||
-                existing().customerNumber < 1 ||
-                existing().customerNumber > 10000000
-              ) &&
-              incoming().customerNumber >= 1
-            )
-          ) &&
-          (
-            (
-              'createdAt' in existing() &&
-              existing().createdAt is timestamp &&
-              incoming().createdAt == existing().createdAt
-            ) || (
-              (
-                !('createdAt' in existing()) ||
-                !(existing().createdAt is timestamp)
-              ) &&
-              incoming().createdAt == request.time
-            )
-          ) &&
+          isValidCustomerNumberUpdate() &&
+          isValidCustomerCreatedAtUpdate() &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'customerNumber', 'serialNumber', 'name', 'nick', 'address', 'phone', 'avatarColor',
@@ -291,44 +365,17 @@ service cloud.firestore {
       }
 
       match /orders/{orderId} {
-        function isValidOrder(data) {
-          return data.keys().hasAll([
-            'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
-            'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
-            'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
-            'garmentType', 'suitCount', 'totalAmount', 'advancePaid',
-            'status', 'deliveryDate', 'notes', 'createdAt', 'updatedAt'
-          ]) &&
-          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
-          data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 10000000 &&
-          isValidId(data.customerId) &&
-          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
-          data.customerPhone is string && data.customerPhone.size() <= 30 &&
-          data.garmentType is string && data.garmentType.size() >= 1 && data.garmentType.size() <= 60 &&
-          data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 100 &&
-          (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0 && data.totalAmount <= 10000000 &&
-          (data.advancePaid is int || data.advancePaid is float) && data.advancePaid >= 0 && data.advancePaid <= data.totalAmount &&
-          data.status in ['pending', 'stitching', 'ready', 'delivered'] &&
-          data.deliveryDate is string && data.deliveryDate.size() <= 32 &&
-          data.notes is string && data.notes.size() <= 1000 &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-        }
-
         allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(orderId) &&
           isVerifiedOwner(userId) &&
-          isValidOrder(incoming()) &&
+          isValidOrder(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
         allow update: if isValidId(userId) && isValidId(orderId) &&
           isVerifiedOwner(userId) &&
-          isValidOrder(incoming()) &&
+          isValidOrder(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().orderNumber == existing().orderNumber &&
           incoming().customerId == existing().customerId &&
@@ -347,34 +394,17 @@ service cloud.firestore {
       }
 
       match /dailySchedule/{entryId} {
-        function isValidDailyScheduleEntry(data) {
-          return data.keys().hasAll([
-            'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
-          ]) &&
-          data.keys().hasOnly([
-            'ownerId', 'date', 'customerName', 'suitCount', 'completed', 'notes', 'createdAt', 'updatedAt'
-          ]) &&
-          data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
-          data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-          data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
-          data.suitCount is int && data.suitCount >= 1 && data.suitCount <= 50 &&
-          data.completed is bool &&
-          data.notes is string && data.notes.size() <= 200 &&
-          data.createdAt is timestamp &&
-          data.updatedAt is timestamp;
-        }
-
         allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(entryId) &&
           isVerifiedOwner(userId) &&
-          isValidDailyScheduleEntry(incoming()) &&
+          isValidDailyScheduleEntry(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidId(entryId) &&
           isVerifiedOwner(userId) &&
-          isValidDailyScheduleEntry(incoming()) &&
+          isValidDailyScheduleEntry(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
