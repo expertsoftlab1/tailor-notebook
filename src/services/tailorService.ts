@@ -174,16 +174,32 @@ function isOfflineError(error: unknown): boolean {
   );
 }
 
+const MUTATION_ACK_TIMEOUT_MS = 4500;
+
 async function awaitMutation<T>(promise: Promise<T>): Promise<T | undefined> {
+  promise.catch(() => {});
+
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    promise.catch(() => {});
     await Promise.race([
       promise,
       new Promise<void>((resolve) => setTimeout(resolve, 250)),
     ]);
     return undefined;
   }
-  return await promise;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), MUTATION_ACK_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
@@ -432,14 +448,16 @@ export async function createCustomer(
       const customerRef = doc(db, 'users', uid, 'customers', id);
       const userRef = doc(db, 'users', uid);
       try {
-        await setDoc(customerRef, customerPayload);
+        await awaitMutation(setDoc(customerRef, customerPayload));
         // Customer created; update sequence counter separately (non-fatal if profile doc needs repair)
         try {
-          await updateDoc(userRef, {
-            nextCustomerSeq: increment(1),
-            lastBackupAt: new Date().toISOString().slice(0, 64),
-            updatedAt: serverTimestamp(),
-          });
+          await awaitMutation(
+            updateDoc(userRef, {
+              nextCustomerSeq: increment(1),
+              lastBackupAt: new Date().toISOString().slice(0, 64),
+              updatedAt: serverTimestamp(),
+            }),
+          );
         } catch {
           // ignore counter update failure so customer save succeeds
         }
@@ -477,6 +495,9 @@ export async function updateCustomer(
     ? input.avatarColor
     : AVATAR_COLORS[0];
 
+  const cleanExtraMeas = sanitizeExtraMeasurements(input.extraMeasurements);
+  const cleanExtraOpts = sanitizeExtraStyleOptions(input.extraStyleOptions);
+
   const payload: Record<string, unknown> = {
     serialNumber:
       clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) ||
@@ -488,13 +509,18 @@ export async function updateCustomer(
     avatarColor: validColor,
     garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
     measurements: sanitizeMeasurements(input.measurements),
-    extraMeasurements: sanitizeExtraMeasurements(input.extraMeasurements),
     styleFlags: sanitizeStyleFlags(input.styleFlags),
     styleOptions: sanitizeStyleOptions(input.styleOptions),
-    extraStyleOptions: sanitizeExtraStyleOptions(input.extraStyleOptions),
     extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
     updatedAt: serverTimestamp(),
   };
+
+  if (Object.keys(cleanExtraMeas).length > 0 || existingCustomer?.extraMeasurements) {
+    payload.extraMeasurements = cleanExtraMeas;
+  }
+  if (Object.keys(cleanExtraOpts).length > 0 || existingCustomer?.extraStyleOptions) {
+    payload.extraStyleOptions = cleanExtraOpts;
+  }
 
   if (existingCustomer) {
     payload.customerNumber = Math.max(
@@ -512,8 +538,11 @@ export async function updateCustomer(
     const code = (error as { code?: string })?.code;
     if (code === 'permission-denied' || String(error).toLowerCase().includes('permission')) {
       try {
-        const snap = await getDoc(docRef);
-        if (snap.exists()) {
+        const snap = await Promise.race([
+          getDoc(docRef),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+        ]);
+        if (snap && snap.exists()) {
           const serverData = snap.data() as Record<string, unknown>;
           const retryPayload: Record<string, unknown> = {
             ...payload,
@@ -528,7 +557,7 @@ export async function updateCustomer(
             delete retryPayload.createdAt;
           }
           try {
-            await updateDoc(docRef, retryPayload);
+            await awaitMutation(updateDoc(docRef, retryPayload));
             return;
           } catch (retryErr) {
             const diag = `keys=[${Object.keys(serverData).join(',')}]; ownerMatch=${serverData.ownerId === uid}; custNum=${typeof serverData.customerNumber}:${String(serverData.customerNumber)}; createdAt=${serverData.createdAt instanceof Timestamp ? 'Timestamp' : typeof serverData.createdAt}`;
