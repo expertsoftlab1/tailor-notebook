@@ -244,6 +244,8 @@ export interface Translations {
     shopName: string;
     shopSubName: string;
     shopSubNamePlaceholder: string;
+    shopAddress: string;
+    shopAddressPlaceholder: string;
     language: string;
     unit: string;
     inches: string;
@@ -586,8 +588,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       editProfile: 'Edit Profile',
       displayName: 'Tailor Name',
       shopName: 'Shop Name',
-      shopSubName: 'Parchi Shop Name / Address (Below Title)',
-      shopSubNamePlaceholder: 'Shown below Expert Tailor NoteBook on Parchi',
+      shopSubName: 'Shop Name',
+      shopSubNamePlaceholder: 'Enter your tailor shop name',
+      shopAddress: 'Shop Address',
+      shopAddressPlaceholder: 'Shown below shop name on Parchi',
       language: 'Language',
       unit: 'Measurement Unit',
       inches: 'Inches (in)',
@@ -928,8 +932,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       editProfile: 'پروفائل ترمیم',
       displayName: 'نام',
       shopName: 'دکان کا نام',
-      shopSubName: 'پرچی شاپ کا نام / پتہ (عنوان کے نیچے)',
-      shopSubNamePlaceholder: 'پرچی پر ایکسپرٹ ٹیلر نوٹ بک کے نیچے نظر آئے گا',
+      shopSubName: 'دکان کا نام',
+      shopSubNamePlaceholder: 'اپنی دکان کا نام لکھیں',
+      shopAddress: 'دکان کا پتہ',
+      shopAddressPlaceholder: 'پرچی پر دکان کے نام کے نیچے نظر آئے گا',
       language: 'زبان',
       unit: 'ناپ کی اکائی',
       inches: 'انچ (in)',

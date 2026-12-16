@@ -212,6 +212,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     displayName: clampStr(user.displayName || user.email?.split('@')[0] || 'Master Tailor', LIMITS.DISPLAY_NAME),
     shopName: 'Expert Tailor NoteBook',
     shopSubName: '',
+    shopAddress: '',
     phone: '',
     language: 'en' as LanguageCode,
     unit: 'in' as MeasurementUnit,
@@ -279,15 +280,15 @@ export function subscribeUserProfile(
 
 export async function updateUserProfileInfo(
   uid: string,
-  data: { displayName: string; shopName: string; shopSubName: string; phone: string },
+  data: { displayName: string; shopSubName: string; shopAddress: string; phone: string },
 ): Promise<void> {
   const path = `users/${uid}`;
   try {
     await awaitMutation(
       updateDoc(doc(db, 'users', uid), {
         displayName: clampStr(data.displayName, LIMITS.DISPLAY_NAME) || 'Master Tailor',
-        shopName: clampStr(data.shopName, LIMITS.SHOP_NAME) || 'Expert Tailor NoteBook',
         shopSubName: clampStr(data.shopSubName, LIMITS.SHOP_SUB_NAME),
+        shopAddress: clampStr(data.shopAddress, LIMITS.ADDRESS),
         phone: clampStr(data.phone, LIMITS.PHONE),
         updatedAt: serverTimestamp(),
       }),
@@ -871,6 +872,7 @@ export async function importBackupData(
       displayName?: string;
       shopName?: string;
       shopSubName?: string;
+      shopAddress?: string;
       phone?: string;
       dailySuitLimit?: number;
     };
@@ -1114,16 +1116,20 @@ export async function importBackupData(
   // Restore shop profile details if current profile is still on defaults
   if (
     parsed.shopProfile &&
-    (!profile.shopSubName && !profile.phone && profile.shopName === 'Expert Tailor NoteBook')
+    (!profile.shopSubName && !profile.shopAddress && !profile.phone)
   ) {
     const importedShopName = clampStr(parsed.shopProfile.shopName, LIMITS.SHOP_NAME);
     const importedSubName = clampStr(parsed.shopProfile.shopSubName, LIMITS.SHOP_SUB_NAME);
+    const importedAddress = clampStr(parsed.shopProfile.shopAddress, LIMITS.ADDRESS);
     const importedPhone = clampStr(parsed.shopProfile.phone, LIMITS.PHONE);
-    if (importedShopName || importedSubName || importedPhone) {
+    const resolvedSubName =
+      importedSubName ||
+      (importedShopName && importedShopName !== 'Expert Tailor NoteBook' ? importedShopName : '');
+    if (resolvedSubName || importedAddress || importedPhone) {
       await updateUserProfileInfo(uid, {
         displayName: clampStr(parsed.shopProfile.displayName, LIMITS.DISPLAY_NAME) || profile.displayName,
-        shopName: importedShopName || profile.shopName,
-        shopSubName: importedSubName,
+        shopSubName: resolvedSubName,
+        shopAddress: importedAddress,
         phone: importedPhone,
       });
     }

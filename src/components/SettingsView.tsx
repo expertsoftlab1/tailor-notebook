@@ -37,8 +37,8 @@ interface SettingsViewProps {
   dailyEntries: DailyScheduleEntry[];
   onUpdateProfileInfo: (data: {
     displayName: string;
-    shopName: string;
     shopSubName: string;
+    shopAddress: string;
     phone: string;
   }) => Promise<void>;
   onUpdatePreferences: (prefs: {
@@ -65,8 +65,8 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [editingProfile, setEditingProfile] = useState(false);
   const [displayName, setDisplayName] = useState(profile.displayName || '');
-  const [shopName, setShopName] = useState(profile.shopName || '');
   const [shopSubName, setShopSubName] = useState(profile.shopSubName || '');
+  const [shopAddress, setShopAddress] = useState(profile.shopAddress || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -92,8 +92,8 @@ export function SettingsView({
     try {
       await onUpdateProfileInfo({
         displayName: displayName.trim(),
-        shopName: shopName.trim(),
         shopSubName: shopSubName.trim(),
+        shopAddress: shopAddress.trim(),
         phone: phone.trim(),
       });
       setEditingProfile(false);
@@ -112,8 +112,9 @@ export function SettingsView({
     const payload = {
       exportedAt: new Date().toISOString(),
       shopProfile: {
-        shopName: profile.shopName,
+        shopName: profile.shopSubName || profile.shopName,
         shopSubName: profile.shopSubName || '',
+        shopAddress: profile.shopAddress || '',
         displayName: profile.displayName,
         phone: profile.phone,
         email: profile.email,
@@ -162,8 +163,14 @@ export function SettingsView({
     }
   };
 
+  const resolvedShopName =
+    profile.shopSubName?.trim() ||
+    (profile.shopName && profile.shopName !== 'Expert Tailor NoteBook'
+      ? profile.shopName.trim()
+      : '');
+
   const handleShareApp = async () => {
-    const text = `${profile.shopName || 'Expert Tailor NoteBook'} — Digital tailor measurement and order register.`;
+    const text = `${resolvedShopName || 'Expert Tailor NoteBook'} — Digital tailor measurement and order register.`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -219,11 +226,11 @@ export function SettingsView({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-slate-900 truncate">
-                {profile.shopName || 'Expert Tailor NoteBook'}
+                {resolvedShopName || 'Expert Tailor NoteBook'}
               </p>
-              {profile.shopSubName && (
+              {profile.shopAddress && (
                 <p className="text-xs font-medium text-[#2E3A78] truncate">
-                  {profile.shopSubName}
+                  {profile.shopAddress}
                 </p>
               )}
               <p className="text-xs text-slate-600 truncate">
@@ -236,8 +243,8 @@ export function SettingsView({
             type="button"
             onClick={() => {
               setDisplayName(profile.displayName || '');
-              setShopName(profile.shopName || '');
-              setShopSubName(profile.shopSubName || '');
+              setShopSubName(resolvedShopName);
+              setShopAddress(profile.shopAddress || '');
               setPhone(profile.phone || '');
               setEditingProfile(true);
             }}
@@ -535,18 +542,6 @@ export function SettingsView({
             <form onSubmit={handleSaveProfile} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {t.settings.shopName}
-                </label>
-                <input
-                  type="text"
-                  maxLength={LIMITS.SHOP_NAME}
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
                   {t.settings.shopSubName}
                 </label>
                 <input
@@ -555,6 +550,19 @@ export function SettingsView({
                   value={shopSubName}
                   onChange={(e) => setShopSubName(e.target.value)}
                   placeholder={t.settings.shopSubNamePlaceholder}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t.settings.shopAddress}
+                </label>
+                <input
+                  type="text"
+                  maxLength={LIMITS.ADDRESS}
+                  value={shopAddress}
+                  onChange={(e) => setShopAddress(e.target.value)}
+                  placeholder={t.settings.shopAddressPlaceholder}
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
                 />
               </div>

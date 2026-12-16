@@ -327,21 +327,30 @@ export function PrintOptionsModal({
             {/* ================= FRONT SIDE (4.5in x 6.5in Page 1) ================= */}
             <div className="parchi-front-page border-2 border-slate-950 rounded-2xl p-2.5 sm:p-3 space-y-2 bg-white flex flex-col justify-between">
               <div className="space-y-1.5">
-                {/* Shop Title */}
-                <div className="text-center space-y-1">
-                  <h2 className="font-urdu-display text-xl sm:text-2xl font-bold leading-relaxed text-slate-950">
-                    {parchi.shopName}
-                  </h2>
-                  {parchi.shopSubline && (
-                    <div className="bg-slate-950 text-white text-[11px] sm:text-xs font-bold py-1 px-2.5 rounded-md">
-                      {parchi.shopSubline}
-                    </div>
-                  )}
-                  {parchi.tailorContact && (
-                    <p className="text-[11px] font-semibold text-slate-900 tabular-nums">
-                      {parchi.tailorContact}
-                    </p>
-                  )}
+                {/* Small App Name on Top Side + Centered Shop Name, Address & Tailor Contact */}
+                <div className="space-y-0.5">
+                  <div dir="ltr" className="text-left">
+                    <span className="text-[9.5px] font-bold tracking-wide text-slate-600">
+                      {parchi.appBrand}
+                    </span>
+                  </div>
+                  <div className="text-center space-y-0.5">
+                    {parchi.shopName && (
+                      <h2 className="font-urdu-display text-lg sm:text-xl font-bold leading-snug text-slate-950">
+                        {parchi.shopName}
+                      </h2>
+                    )}
+                    {parchi.shopAddress && (
+                      <p className="text-[11px] font-semibold text-slate-800 leading-snug">
+                        {parchi.shopAddress}
+                      </p>
+                    )}
+                    {parchi.tailorContact && (
+                      <p className="text-[11px] font-semibold text-slate-900 tabular-nums">
+                        {parchi.tailorContact}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="border-t-[3px] border-double border-slate-950 pt-1.5 flex justify-center">
@@ -350,7 +359,7 @@ export function PrintOptionsModal({
                   </span>
                 </div>
 
-                {/* Metadata Rows */}
+                {/* Metadata Rows: Serial -> Customer Name -> Customer Mobile Number */}
                 <div className="text-[11px] space-y-1 pt-0.5">
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-300">
                     <span className="font-semibold">
@@ -367,18 +376,24 @@ export function PrintOptionsModal({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-950">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-300">
                     <span className="font-semibold">
                       نام کسٹمر:{' '}
-                      <span className="font-bold">
-                        {parchi.customerName}
-                        {parchi.customerPhone ? ` (${parchi.customerPhone})` : ''}
-                      </span>
+                      <span className="font-bold">{parchi.customerName}</span>
                     </span>
                     <span className="font-semibold">
                       تاریخ واپسی:{' '}
                       <span className="font-mono font-bold tabular-nums">
                         {parchi.deliveryDate || '-'}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="pb-1 border-b border-slate-950">
+                    <span className="font-semibold">
+                      موبائل نمبر:{' '}
+                      <span className="font-mono font-bold tabular-nums">
+                        {parchi.customerPhone || '-'}
                       </span>
                     </span>
                   </div>

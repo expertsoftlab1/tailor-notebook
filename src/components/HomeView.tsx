@@ -64,7 +64,7 @@ export function HomeView({
   };
 
   const handleShare = async () => {
-    const text = `${profile.shopName || 'Expert Tailor NoteBook'} — Digital tailoring & measurement register.`;
+    const text = 'Expert Tailor NoteBook — Digital tailoring & measurement register.';
     if (navigator.share) {
       try {
         await navigator.share({
@@ -110,11 +110,11 @@ export function HomeView({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-slate-500">{t.home.welcome}</p>
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
-                  {profile.shopName || 'Expert Tailor NoteBook'}
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
+                  Expert Tailor NoteBook
                 </h2>
                 <p className="text-xs text-slate-500 truncate">
-                  {profile.displayName} · {profile.email}
+                  {profile.displayName}
                 </p>
               </div>
             </div>

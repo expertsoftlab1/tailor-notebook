@@ -25,8 +25,9 @@ export interface ParchiOverrides {
 }
 
 export interface ParchiData {
+  appBrand: string;
   shopName: string;
-  shopSubline: string;
+  shopAddress: string;
   tailorContact: string;
   serial: string;
   receivedDate: string;
@@ -168,10 +169,17 @@ export function buildParchiData(
   }
 
   const tailorLine = [profile.displayName, profile.phone].filter(Boolean).join(': ');
+  const resolvedShopName =
+    profile.shopSubName?.trim() ||
+    (profile.shopName && profile.shopName !== 'Expert Tailor NoteBook'
+      ? profile.shopName.trim()
+      : '');
+  const resolvedShopAddress = profile.shopAddress?.trim() || '';
 
   return {
-    shopName: profile.shopName || 'Expert Tailor NoteBook',
-    shopSubline: profile.shopSubName?.trim() || '',
+    appBrand: 'Expert Tailor NoteBook',
+    shopName: resolvedShopName,
+    shopAddress: resolvedShopAddress,
     tailorContact: tailorLine,
     serial,
     receivedDate,
@@ -252,7 +260,7 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
     wrapTextLines(mCtx, line, innerW - 76),
   );
 
-  const frontHeight = 1300;
+  const frontHeight = 1320;
   const gapBetweenSides = 40;
   const backHeaderH = 92;
   const instructionsH = totalInstructionLines * 34 + 34;
@@ -297,34 +305,43 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
   const fY = pad;
   strokeRounded(fX, fY, innerW, frontHeight, 20, 2.5);
 
-  // Shop Title
-  ctx.fillStyle = '#0F172A';
+  // Top Corner App Brand (small, left side)
+  ctx.save();
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(data.appBrand, fX + 18, fY + 26);
+  ctx.restore();
+
+  // Shop Header Stack: Shop Name -> Shop Address -> Tailor Name & Mobile
+  let headY = fY + 58;
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
-  ctx.font = '700 44px "Noto Nastaliq Urdu", "Noto Sans Arabic", serif';
-  ctx.fillText(data.shopName, width / 2, fY + 62);
 
-  // Black Subline Banner (Parchi Shop Name / Address)
-  if (data.shopSubline) {
-    fillRounded(fX + 18, fY + 86, innerW - 36, 36, 8, '#0F172A');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 19px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(data.shopSubline, width / 2, fY + 110);
+  if (data.shopName) {
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '700 32px "Noto Nastaliq Urdu", "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(data.shopName, width / 2, headY);
+    headY += 32;
   }
 
-  // Contact Phone Line
+  if (data.shopAddress) {
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '600 18px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(data.shopAddress, width / 2, headY);
+    headY += 26;
+  }
+
   if (data.tailorContact) {
     ctx.fillStyle = '#0F172A';
     ctx.font = '600 18px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(
-      data.tailorContact,
-      width / 2,
-      data.shopSubline ? fY + 148 : fY + 122,
-    );
+    ctx.fillText(data.tailorContact, width / 2, headY);
+    headY += 18;
   }
 
   // Double Rule
-  const ruleY = fY + 162;
+  const ruleY = Math.max(fY + 106, headY);
   ctx.strokeStyle = '#0F172A';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -335,13 +352,13 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
   ctx.stroke();
 
   // Tailors Pill Badge
-  fillRounded(width / 2 - 80, ruleY + 14, 160, 30, 8, '#0F172A');
+  fillRounded(width / 2 - 80, ruleY + 13, 160, 28, 8, '#0F172A');
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 16px "Noto Sans Arabic", sans-serif';
-  ctx.fillText('ٹیلرز ✓', width / 2, ruleY + 35);
+  ctx.fillText('ٹیلرز ✓', width / 2, ruleY + 33);
 
   // Metadata Row 1: Serial & Received Date
-  const metaY1 = ruleY + 74;
+  const metaY1 = ruleY + 68;
   ctx.fillStyle = '#0F172A';
   ctx.font = '600 19px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'right';
@@ -352,18 +369,15 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
   ctx.strokeStyle = '#CBD5E1';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(fX + 18, metaY1 + 12);
-  ctx.lineTo(fX + innerW - 18, metaY1 + 12);
+  ctx.moveTo(fX + 18, metaY1 + 10);
+  ctx.lineTo(fX + innerW - 18, metaY1 + 10);
   ctx.stroke();
 
-  // Metadata Row 2: Customer Name/Phone & Delivery Date
-  const metaY2 = metaY1 + 42;
+  // Metadata Row 2: Customer Name & Delivery Date
+  const metaY2 = metaY1 + 38;
   ctx.fillStyle = '#0F172A';
   ctx.textAlign = 'right';
-  const custText = data.customerPhone
-    ? `نام کسٹمر:  ${data.customerName} (${data.customerPhone})`
-    : `نام کسٹمر:  ${data.customerName}`;
-  ctx.fillText(custText.slice(0, 44), fX + innerW - 20, metaY2);
+  ctx.fillText(`نام کسٹمر:  ${data.customerName}`.slice(0, 42), fX + innerW - 20, metaY2);
   ctx.textAlign = 'left';
   ctx.fillText(
     `تاریخ واپسی:  ${data.deliveryDate || '-'}`,
@@ -371,19 +385,33 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
     metaY2,
   );
 
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(fX + 18, metaY2 + 10);
+  ctx.lineTo(fX + innerW - 18, metaY2 + 10);
+  ctx.stroke();
+
+  // Metadata Row 3: Customer Mobile Number on its own line
+  const metaY3 = metaY2 + 38;
+  ctx.fillStyle = '#0F172A';
+  ctx.textAlign = 'right';
+  ctx.fillText(`موبائل نمبر:  ${data.customerPhone || '-'}`, fX + innerW - 20, metaY3);
+
   ctx.strokeStyle = '#0F172A';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(fX + 18, metaY2 + 14);
-  ctx.lineTo(fX + innerW - 18, metaY2 + 14);
+  ctx.moveTo(fX + 18, metaY3 + 12);
+  ctx.lineTo(fX + innerW - 18, metaY3 + 12);
   ctx.stroke();
 
   // 4-Column Front Table (RTL from Right to Left):
   // [تعداد: 68] [سائز: 368] [ڈیزائن / تفصیلات: 256] [روپے: 86] + gaps
-  const colY = metaY2 + 24;
+  const colY = metaY3 + 22;
   const colHeaderH = 38;
   const colBodyY = colY + colHeaderH + 8;
-  const colBodyH = 826;
+  const footY = fY + frontHeight - 112;
+  const colBodyH = Math.max(720, footY - 20 - colBodyY);
 
   const colTadadW = 68;
   const colSizeW = 368;
@@ -475,7 +503,6 @@ export async function renderParchiPngBlob(data: ParchiData): Promise<Blob> {
   });
 
   // Front Footer: Balance Pill + Signature (left) & Time Table (right)
-  const footY = colBodyY + colBodyH + 22;
 
   // Left: میزان + PKR Box + Signature
   fillRounded(xRupees + 180, footY, 120, 34, 8, '#0F172A');
@@ -630,7 +657,7 @@ export async function sendParchiPngViaWhatsApp(
     try {
       await navigator.share({
         files: [file],
-        title: `${data.shopName} — Parchi #${data.serial}`,
+        title: `${data.shopName || data.appBrand} — Parchi #${data.serial}`,
         text: `${data.customerName} (#${data.serial})`,
       });
       return 'shared_native';
@@ -657,7 +684,7 @@ export async function sendParchiPngViaWhatsApp(
 
   const digits = buildWhatsAppDigits(data.customerPhone);
   const summaryText = encodeURIComponent(
-    `*${data.shopName}*\nParchi #${data.serial} — ${data.customerName}\nکل سلائی: ${data.totalAmount} | ایڈوانس: ${data.advancePaid} | بقایا: ${data.balanceDue}`,
+    `*${data.shopName || data.appBrand}*\nParchi #${data.serial} — ${data.customerName}\nکل سلائی: ${data.totalAmount} | ایڈوانس: ${data.advancePaid} | بقایا: ${data.balanceDue}`,
   );
   const waHref = digits
     ? `https://wa.me/${digits}?text=${summaryText}`

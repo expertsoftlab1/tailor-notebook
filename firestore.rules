@@ -34,7 +34,7 @@ service cloud.firestore {
         'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'uid', 'email', 'displayName', 'shopName', 'shopSubName', 'phone',
+        'uid', 'email', 'displayName', 'shopName', 'shopSubName', 'shopAddress', 'phone',
         'language', 'unit', 'keepScreenOn', 'dailySuitLimit', 'nextCustomerSeq',
         'nextOrderSeq', 'lastBackupAt', 'createdAt', 'updatedAt'
       ]) &&
@@ -43,6 +43,7 @@ service cloud.firestore {
       data.displayName is string && data.displayName.size() <= 100 &&
       data.shopName is string && data.shopName.size() <= 120 &&
       (!('shopSubName' in data) || (data.shopSubName is string && data.shopSubName.size() <= 160)) &&
+      (!('shopAddress' in data) || (data.shopAddress is string && data.shopAddress.size() <= 200)) &&
       data.phone is string && data.phone.size() <= 30 &&
       data.language in ['en', 'ur'] &&
       data.unit in ['in', 'cm'] &&
@@ -323,7 +324,7 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'shopName', 'shopSubName', 'phone', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'shopName', 'shopSubName', 'shopAddress', 'phone', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['language', 'unit', 'keepScreenOn', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['dailySuitLimit', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['nextCustomerSeq', 'lastBackupAt', 'updatedAt']) ||

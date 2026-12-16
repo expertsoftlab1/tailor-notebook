@@ -120,6 +120,7 @@ export interface UserProfile {
   displayName: string;
   shopName: string;
   shopSubName?: string;
+  shopAddress?: string;
   phone: string;
   language: LanguageCode;
   unit: MeasurementUnit;

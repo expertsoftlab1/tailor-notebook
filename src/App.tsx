@@ -323,26 +323,46 @@ function TailorAppShell() {
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
         {customerFormOpen ? (
-          <CustomerFormView
-            t={t}
-            unit={profile.unit}
-            defaultSerialNumber={String(profile.nextCustomerSeq || 1)}
-            initialCustomer={editingCustomer}
-            onCancel={() => {
-              setCustomerFormOpen(false);
-              setEditingCustomer(null);
-            }}
-            onSave={async (input) => {
-              if (editingCustomer) {
-                await updateCustomer(user.uid, editingCustomer.id, input, editingCustomer);
-              } else {
-                await createCustomer(user.uid, profile.nextCustomerSeq || 1, input);
-              }
-              setCustomerFormOpen(false);
-              setEditingCustomer(null);
-              setActiveTab('customers');
-            }}
-          />
+          (() => {
+            const maxExistingSerial = customers.reduce((max, c) => {
+              const raw = String(c.serialNumber || '').trim();
+              const parsed = /^\d+$/.test(raw)
+                ? Number.parseInt(raw, 10)
+                : Math.floor(Number(c.customerNumber) || 0);
+              return Number.isFinite(parsed) && parsed > max && parsed <= 10000000
+                ? parsed
+                : max;
+            }, 0);
+            const nextAutoSerial = maxExistingSerial + 1;
+            const maxCustomerNumber = customers.reduce((max, c) => {
+              const num = Math.floor(Number(c.customerNumber) || 0);
+              return Number.isFinite(num) && num > max && num <= 10000000 ? num : max;
+            }, 0);
+            const nextCustomerNum = Math.max(nextAutoSerial, maxCustomerNumber + 1);
+
+            return (
+              <CustomerFormView
+                t={t}
+                unit={profile.unit}
+                defaultSerialNumber={String(nextAutoSerial)}
+                initialCustomer={editingCustomer}
+                onCancel={() => {
+                  setCustomerFormOpen(false);
+                  setEditingCustomer(null);
+                }}
+                onSave={async (input) => {
+                  if (editingCustomer) {
+                    await updateCustomer(user.uid, editingCustomer.id, input, editingCustomer);
+                  } else {
+                    await createCustomer(user.uid, nextCustomerNum, input);
+                  }
+                  setCustomerFormOpen(false);
+                  setEditingCustomer(null);
+                  setActiveTab('customers');
+                }}
+              />
+            );
+          })()
         ) : activeTab === 'home' ? (
           <HomeView
             t={t}
