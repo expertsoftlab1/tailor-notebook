@@ -60,7 +60,7 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/\.well-known\//],
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/privacy-policy/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

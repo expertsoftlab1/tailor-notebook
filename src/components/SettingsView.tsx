@@ -630,6 +630,16 @@ export function SettingsView({
                 ? 'All customer names, phone numbers, measurements, and tailoring orders in Expert Tailor NoteBook are stored privately under your authenticated account. No customer data is shared publicly or sold to third parties.'
                 : 'Expert Tailor NoteBook is designed to assist tailors and garment shops with customer measurement records and order tracking. You can export your full register as a JSON backup at any time from Settings.'}
             </p>
+            {infoModal === 'privacy' && (
+              <a
+                href="/privacy-policy.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center w-full min-h-[42px] rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2E3A78] text-xs font-semibold transition-colors"
+              >
+                {profile.language === 'ur' ? 'مکمل پرائیویسی پالیسی صفحہ کھولیں' : 'Open Full Privacy Policy Page'}
+              </a>
+            )}
           </div>
         </div>
       )}
