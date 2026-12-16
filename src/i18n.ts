@@ -261,6 +261,10 @@ export interface Translations {
     shareApp: string;
     privacyPolicy: string;
     terms: string;
+    refreshApp: string;
+    refreshAppDesc: string;
+    refreshingApp: string;
+    refreshOffline: string;
     logout: string;
   };
 }
@@ -601,6 +605,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       shareApp: 'Share App',
       privacyPolicy: 'Privacy Policy',
       terms: 'Terms and Conditions',
+      refreshApp: 'Refresh App / Check Updates',
+      refreshAppDesc: 'Load newly pushed changes & latest app version',
+      refreshingApp: 'Updating...',
+      refreshOffline: 'Connect to internet to check updates',
       logout: 'Logout',
     },
   },
@@ -939,6 +947,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       shareApp: 'ایپ شیئر کریں',
       privacyPolicy: 'پرائیویسی پالیسی',
       terms: 'شرائط و ضوابط',
+      refreshApp: 'ایپ ریفریش / نئی اپڈیٹ چیک کریں',
+      refreshAppDesc: 'نئی تبدیلیاں اور تازہ ترین ورژن لوڈ کریں',
+      refreshingApp: 'اپڈیٹ ہو رہا ہے...',
+      refreshOffline: 'نئی اپڈیٹ کے لیے انٹرنیٹ آن کریں',
       logout: 'لاگ آؤٹ',
     },
   },

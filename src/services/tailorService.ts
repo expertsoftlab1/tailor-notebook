@@ -12,6 +12,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -174,7 +175,7 @@ function isOfflineError(error: unknown): boolean {
   );
 }
 
-const MUTATION_ACK_TIMEOUT_MS = 4500;
+const MUTATION_ACK_TIMEOUT_MS = 8000;
 
 async function awaitMutation<T>(promise: Promise<T>): Promise<T | undefined> {
   promise.catch(() => {});
@@ -318,6 +319,12 @@ export async function updateUserPreferences(
 export async function touchLastBackup(uid: string): Promise<void> {
   const path = `users/${uid}`;
   try {
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      await Promise.race([
+        waitForPendingWrites(db).catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+      ]);
+    }
     await awaitMutation(
       updateDoc(doc(db, 'users', uid), {
         lastBackupAt: new Date().toISOString().slice(0, 64),
@@ -350,7 +357,7 @@ export function subscribeCustomers(
   onError: (err: Error) => void,
 ) {
   const path = `users/${uid}/customers`;
-  const q = query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid), limit(200));
+  const q = query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid), limit(500));
   return onSnapshot(
     q,
     (snap) => {

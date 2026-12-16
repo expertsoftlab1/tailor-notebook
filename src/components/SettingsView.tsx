@@ -7,6 +7,7 @@ import {
   FileText,
   Languages,
   LogOut,
+  RefreshCw,
   Ruler,
   Share2,
   ShieldCheck,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import { BackupImportResult } from '../services/tailorService';
+import { refreshAppForUpdates } from '../utils/appRefresh';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   Customer,
@@ -75,6 +77,8 @@ export function SettingsView({
   } | null>(null);
   const [infoModal, setInfoModal] = useState<'privacy' | 'terms' | null>(null);
   const [copiedApp, setCopiedApp] = useState(false);
+  const [refreshingApp, setRefreshingApp] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const initials = (profile.displayName || profile.email || 'T')
@@ -179,6 +183,20 @@ export function SettingsView({
     } catch {
       // ignore
     }
+  };
+
+  const handleRefreshApp = async () => {
+    if (refreshingApp) return;
+    setRefreshingApp(true);
+    setRefreshStatus(null);
+    const res = await refreshAppForUpdates();
+    if (!res.ok && res.reason === 'offline') {
+      setRefreshingApp(false);
+      setRefreshStatus(t.settings.refreshOffline);
+      setTimeout(() => setRefreshStatus(null), 3000);
+      return;
+    }
+    setTimeout(() => setRefreshingApp(false), 4000);
   };
 
   return (
@@ -420,6 +438,30 @@ export function SettingsView({
 
       {/* Support & Info Card */}
       <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs divide-y divide-slate-100">
+        <button
+          type="button"
+          onClick={handleRefreshApp}
+          disabled={refreshingApp}
+          className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/60 px-2 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <RefreshCw
+              className={`w-5 h-5 text-[#2E3A78] shrink-0 ${refreshingApp ? 'animate-spin' : ''}`}
+            />
+            <div className="min-w-0">
+              <span className="text-sm font-medium text-slate-800 block">
+                {refreshingApp ? t.settings.refreshingApp : t.settings.refreshApp}
+              </span>
+              <span className="text-xs text-slate-500 block">
+                {refreshStatus || t.settings.refreshAppDesc}
+              </span>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-[#2E3A78] shrink-0">
+            {profile.language === 'ur' ? 'اپڈیٹ' : 'Update'}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={handleShareApp}

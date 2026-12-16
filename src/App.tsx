@@ -56,6 +56,7 @@ import { SettingsView } from './components/SettingsView';
 import { PrintOptionsModal } from './components/PrintOptionsModal';
 import { NotificationKind, NotificationModal } from './components/NotificationModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { AppRefreshButton } from './components/AppRefreshButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { buildParchiData, sendParchiPngViaWhatsApp } from './utils/parchiCanvas';
 
@@ -287,7 +288,8 @@ function TailorAppShell() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <AppRefreshButton compact lang={lang} />
             <PWAInstallButton
               compact
               lang={lang}
@@ -306,13 +308,16 @@ function TailorAppShell() {
       </header>
 
       {/* Mobile Compact Header */}
-      <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 h-13 px-4 flex items-center justify-between gap-3 no-print">
+      <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 h-13 px-4 flex items-center justify-between gap-2 no-print">
         <h1 className="text-base font-bold text-slate-900 truncate min-w-0">{pageTitle}</h1>
-        <PWAInstallButton
-          compact
-          lang={lang}
-          label={lang === 'ur' ? 'انسٹال' : 'Install'}
-        />
+        <div className="flex items-center gap-1.5 shrink-0">
+          <AppRefreshButton compact lang={lang} />
+          <PWAInstallButton
+            compact
+            lang={lang}
+            label={lang === 'ur' ? 'انسٹال' : 'Install'}
+          />
+        </div>
       </header>
 
       {/* Main Content */}
