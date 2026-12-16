@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.tailor_notebook_nu.twa",
+      "sha256_cert_fingerprints": [
+        "80:2F:88:D0:06:39:82:57:43:65:27:76:AC:1E:37:66:F0:2A:B5:EA:02:AD:2C:AF:F5:3F:21:2B:CB:5F:FD:45"
+      ]
+    }
+  }
+]
