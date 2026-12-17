@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { BookOpen, ClipboardCheck, Cloud, Ruler, Scissors } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import { auth, googleProvider, setDriveAccessToken } from '../firebase';
 
 export function AuthGate() {
   const [loading, setLoading] = useState(false);
@@ -11,7 +11,11 @@ export function AuthGate() {
     setLoading(true);
     setError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setDriveAccessToken(credential.accessToken);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to sign in right now.';
       setError(msg);
@@ -64,9 +68,9 @@ export function AuthGate() {
                 <Cloud className="w-4 h-4 text-indigo-100" />
               </div>
               <div>
-                <p className="text-sm font-semibold">Instant Cloud Backup</p>
+                <p className="text-sm font-semibold">Google Drive Backup</p>
                 <p className="text-xs text-indigo-100/75">
-                  Your customer book stays safely backed up to your Google account across devices.
+                  Your customer book stays safely backed up to your own Google Drive across devices.
                 </p>
               </div>
             </div>
@@ -103,7 +107,7 @@ export function AuthGate() {
               />
             </svg>
             <span className="whitespace-nowrap">
-              {loading ? 'Signing in...' : 'Continue with Google'}
+              {loading ? 'Signing in...' : 'Sign in with Google'}
             </span>
           </button>
 

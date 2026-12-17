@@ -1,9 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
-  doc,
   Firestore,
-  getDocFromServer,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -12,6 +10,10 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
+
+const firestoreDbId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-4512e667-c9db-4616-8c59-4228f3f49922';
 
 let dbInstance: Firestore;
 try {
@@ -23,15 +25,38 @@ try {
         tabManager: persistentMultipleTabManager(),
       }),
     },
-    firebaseConfig.firestoreDatabaseId,
+    firestoreDbId,
   );
 } catch {
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  dbInstance = getFirestore(app, firestoreDbId);
 }
 
 export const db = dbInstance;
 export const auth = getAuth(app);
+
+export const WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.appdata',
+] as const;
+
 export const googleProvider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) {
+  googleProvider.addScope(scope);
+}
+
+// In-memory OAuth access token cache only (never stored in localStorage/sessionStorage)
+let cachedDriveAccessToken: string | null = null;
+
+export function setDriveAccessToken(token: string | null): void {
+  cachedDriveAccessToken = token || null;
+}
+
+export function getDriveAccessToken(): string | null {
+  return cachedDriveAccessToken;
+}
+
+export function clearDriveAccessToken(): void {
+  cachedDriveAccessToken = null;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -84,15 +109,3 @@ export function handleFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-testConnection();

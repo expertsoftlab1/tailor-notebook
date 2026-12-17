@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import {
   Check,
+  ChevronRight,
   CloudUpload,
   Download,
   Edit3,
   FileText,
   Languages,
   LogOut,
+  Receipt,
   RefreshCw,
   Ruler,
   Share2,
@@ -18,6 +20,7 @@ import {
 import { Translations } from '../i18n';
 import { BackupImportResult } from '../services/tailorService';
 import { refreshAppForUpdates } from '../utils/appRefresh';
+import { BillView } from './BillView';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   Customer,
@@ -46,7 +49,7 @@ interface SettingsViewProps {
     unit: MeasurementUnit;
     keepScreenOn: boolean;
   }) => Promise<void>;
-  onSyncBackup: () => Promise<void>;
+  onSyncBackup: () => Promise<boolean | void>;
   onImportBackup: (rawJson: string) => Promise<BackupImportResult>;
   onLogout: () => Promise<void>;
 }
@@ -79,6 +82,7 @@ export function SettingsView({
   const [copiedApp, setCopiedApp] = useState(false);
   const [refreshingApp, setRefreshingApp] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
+  const [billPageOpen, setBillPageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const initials = (profile.displayName || profile.email || 'T')
@@ -103,9 +107,11 @@ export function SettingsView({
   };
 
   const handleSyncClick = async () => {
-    await onSyncBackup();
-    setSyncMessage(t.home.synced);
-    setTimeout(() => setSyncMessage(null), 2500);
+    const synced = await onSyncBackup();
+    if (synced !== false) {
+      setSyncMessage(t.home.synced);
+      setTimeout(() => setSyncMessage(null), 2500);
+    }
   };
 
   const handleExportJson = () => {
@@ -205,6 +211,18 @@ export function SettingsView({
     }
     setTimeout(() => setRefreshingApp(false), 4000);
   };
+
+  if (billPageOpen) {
+    return (
+      <BillView
+        t={t}
+        profile={profile}
+        customers={customers}
+        orders={orders}
+        onBack={() => setBillPageOpen(false)}
+      />
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto space-y-5 pb-6">
@@ -442,6 +460,28 @@ export function SettingsView({
           </div>
         </div>
       </section>
+
+      {/* Bill Page Entry */}
+      <button
+        type="button"
+        onClick={() => setBillPageOpen(true)}
+        className="w-full bg-white hover:bg-slate-50/80 rounded-3xl border border-slate-200/80 px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start shadow-xs transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#f4f7fc] text-[#2E3A78] flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-sm font-bold text-slate-900 block truncate">
+              {t.settings.bill}
+            </span>
+            <span className="text-xs text-slate-500 block truncate">
+              {t.settings.billDesc}
+            </span>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+      </button>
 
       {/* Support & Info Card */}
       <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs divide-y divide-slate-100">

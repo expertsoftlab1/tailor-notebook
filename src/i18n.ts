@@ -267,7 +267,60 @@ export interface Translations {
     refreshAppDesc: string;
     refreshingApp: string;
     refreshOffline: string;
+    bill: string;
+    billDesc: string;
     logout: string;
+  };
+  bill: {
+    title: string;
+    subtitle: string;
+    backToSettings: string;
+    billNumber: string;
+    billDate: string;
+    customerRow: string;
+    pickCustomer: string;
+    searchCustomer: string;
+    orEnterManually: string;
+    customerName: string;
+    customerPhone: string;
+    description: string;
+    descriptionPlaceholder: string;
+    useOrder: string;
+    suits: string;
+    ratePerSuit: string;
+    rowTotal: string;
+    amount: string;
+    advance: string;
+    balance: string;
+    addCustomerRow: string;
+    removeRow: string;
+    notes: string;
+    notesPlaceholder: string;
+    summaryTitle: string;
+    totalCustomers: string;
+    totalSuits: string;
+    grandTotal: string;
+    totalAdvance: string;
+    netBalance: string;
+    clearBill: string;
+    noSavedMatches: string;
+    entryTab: string;
+    parchiTab: string;
+    whatsappBtn: string;
+    printBtn: string;
+    printPreviewTitle: string;
+    printPreviewSub: string;
+    printNowBtn: string;
+    savePngBtn: string;
+    pngReadyHint: string;
+  };
+  driveSync: {
+    confirmTitle: string;
+    confirmBody: string;
+    confirmButton: string;
+    syncedSuccess: string;
+    offlineError: string;
+    authCancelled: string;
   };
 }
 
@@ -613,7 +666,61 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshAppDesc: 'Load newly pushed changes & latest app version',
       refreshingApp: 'Updating...',
       refreshOffline: 'Connect to internet to check updates',
+      bill: 'Bill',
+      billDesc: 'Combine 2 or more customers into a single bill',
       logout: 'Logout',
+    },
+    bill: {
+      title: 'Bill',
+      subtitle: 'Create one combined bill for multiple customers on a single page.',
+      backToSettings: 'Settings',
+      billNumber: 'Bill No.',
+      billDate: 'Date',
+      customerRow: 'Customer',
+      pickCustomer: 'Select Saved Customer',
+      searchCustomer: 'Search name, serial or phone...',
+      orEnterManually: 'Manual Entry',
+      customerName: 'Customer Name',
+      customerPhone: 'Phone (Optional)',
+      description: 'Garment / Item Details',
+      descriptionPlaceholder: 'e.g. Shalwar Qameez, Coat',
+      useOrder: 'Fill from Order',
+      suits: 'Suits',
+      ratePerSuit: 'Silai / Suit',
+      rowTotal: 'Total (Auto)',
+      amount: 'Amount',
+      advance: 'Advance',
+      balance: 'Balance',
+      addCustomerRow: 'Add Customer to Bill',
+      removeRow: 'Remove',
+      notes: 'Bill Notes (Optional)',
+      notesPlaceholder: 'Extra note for this combined bill...',
+      summaryTitle: 'Combined Bill Summary',
+      totalCustomers: 'Customers',
+      totalSuits: 'Total Suits',
+      grandTotal: 'Grand Total',
+      totalAdvance: 'Total Advance',
+      netBalance: 'Balance Due',
+      clearBill: 'Clear Bill',
+      noSavedMatches: 'No matching saved customers',
+      entryTab: 'Bill Details',
+      parchiTab: 'Bill Parchi',
+      whatsappBtn: 'WhatsApp',
+      printBtn: 'Print',
+      printPreviewTitle: 'Bill Print Preview (4.50" × 6.50")',
+      printPreviewSub: 'Standard Parchi size — 4.50 in width × 6.50 in height.',
+      printNowBtn: 'Print Now',
+      savePngBtn: 'Save PNG',
+      pngReadyHint: 'Bill Parchi PNG downloaded and ready — attach or paste in WhatsApp.',
+    },
+    driveSync: {
+      confirmTitle: 'Update Google Drive Backup?',
+      confirmBody:
+        'Sync and update your backup file in your personal Google Drive with your latest merged records?',
+      confirmButton: 'Sync & Save to Drive',
+      syncedSuccess: 'Synced to your Google Drive',
+      offlineError: 'Connect to the internet to sync with Google Drive.',
+      authCancelled: 'Google Drive permission is needed to sync your backup.',
     },
   },
   ur: {
@@ -957,7 +1064,61 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshAppDesc: 'نئی تبدیلیاں اور تازہ ترین ورژن لوڈ کریں',
       refreshingApp: 'اپڈیٹ ہو رہا ہے...',
       refreshOffline: 'نئی اپڈیٹ کے لیے انٹرنیٹ آن کریں',
+      bill: 'بل (Bill)',
+      billDesc: '2 یا زیادہ گاہکوں کا ایک ہی صفحے پر مشترکہ بل بنائیں',
       logout: 'لاگ آؤٹ',
+    },
+    bill: {
+      title: 'بل (Bill)',
+      subtitle: 'ایک ہی صفحے پر 2 یا زیادہ گاہکوں کا مشترکہ بل تیار کریں۔',
+      backToSettings: 'سیٹنگز',
+      billNumber: 'بل نمبر',
+      billDate: 'تاریخ',
+      customerRow: 'گاہک',
+      pickCustomer: 'محفوظ گاہک منتخب کریں',
+      searchCustomer: 'نام، سیریل یا فون نمبر تلاش کریں...',
+      orEnterManually: 'خود لکھیں',
+      customerName: 'گاہک کا نام',
+      customerPhone: 'فون نمبر (اختیاری)',
+      description: 'سوٹ / تفصیل',
+      descriptionPlaceholder: 'مثلاً شلوار قمیض، کوٹ',
+      useOrder: 'آرڈر سے پُر کریں',
+      suits: 'تعداد (سوٹ)',
+      ratePerSuit: 'سلائی فی سوٹ',
+      rowTotal: 'کل رقم (خودکار)',
+      amount: 'کل رقم',
+      advance: 'ایڈوانس',
+      balance: 'بقایا',
+      addCustomerRow: 'مزید گاہک شامل کریں',
+      removeRow: 'ہٹائیں',
+      notes: 'بل نوٹ (اختیاری)',
+      notesPlaceholder: 'اس مشترکہ بل کے لیے کوئی اضافی نوٹ...',
+      summaryTitle: 'مشترکہ بل کا خلاصہ',
+      totalCustomers: 'کل گاہک',
+      totalSuits: 'کل سوٹ',
+      grandTotal: 'کل رقم',
+      totalAdvance: 'کل ایڈوانس',
+      netBalance: 'باقی رقم',
+      clearBill: 'نیا بل / صاف کریں',
+      noSavedMatches: 'کوئی محفوظ گاہک نہیں ملا',
+      entryTab: 'بل تفصیل',
+      parchiTab: 'بل پرچی',
+      whatsappBtn: 'واٹس ایپ',
+      printBtn: 'پرنٹ',
+      printPreviewTitle: 'بل پرنٹ پری ویو (4.50 × 6.50 انچ)',
+      printPreviewSub: 'معیاری پرچی سائز — 4.50 انچ چوڑائی × 6.50 انچ لمبائی',
+      printNowBtn: 'پرنٹ کریں',
+      savePngBtn: 'تصویر محفوظ کریں',
+      pngReadyHint: 'بل پرچی PNG ڈاؤن لوڈ ہو گئی ہے — واٹس ایپ چیٹ میں بھیجیں۔',
+    },
+    driveSync: {
+      confirmTitle: 'گوگل ڈرائیو بیک اپ اپڈیٹ کریں؟',
+      confirmBody:
+        'کیا آپ اپنا تمام ریکارڈ اپنی ذاتی گوگل ڈرائیو میں محفوظ اور اپڈیٹ کرنا چاہتے ہیں؟',
+      confirmButton: 'گوگل ڈرائیو میں محفوظ کریں',
+      syncedSuccess: 'آپ کی گوگل ڈرائیو میں محفوظ ہو گیا',
+      offlineError: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے انٹرنیٹ آن کریں۔',
+      authCancelled: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے اجازت درکار ہے۔',
     },
   },
 };

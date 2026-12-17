@@ -89,4 +89,28 @@
     min-height: 6.2in;
     break-inside: avoid;
   }
+
+  body.printing-receipt .parchi-bill-page {
+    min-height: 6.2in;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    break-inside: avoid;
+  }
+
+  body.printing-receipt .print-modal-root,
+  body.printing-receipt .print-modal-card {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
 }

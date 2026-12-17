@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
+  CloudUpload,
   Home,
   Settings,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
-import { auth } from './firebase';
+import { auth, clearDriveAccessToken } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import {
   createCustomer,
@@ -23,8 +26,8 @@ import {
   subscribeDailySchedule,
   subscribeOrders,
   subscribeUserProfile,
+  syncUserToGoogleDrive,
   toggleDailyScheduleCompleted,
-  touchLastBackup,
   updateCustomer,
   updateDailyScheduleEntry,
   updateDailySuitLimit,
@@ -86,10 +89,32 @@ function TailorAppShell() {
     customer: Customer;
     initialKind: NotificationKind;
   } | null>(null);
+  const [driveConfirmInfo, setDriveConfirmInfo] = useState<{
+    customersCount: number;
+    ordersCount: number;
+    dailyCount: number;
+  } | null>(null);
+  const [driveSyncing, setDriveSyncing] = useState(false);
+  const [driveToast, setDriveToast] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   if (asyncError) {
     throw asyncError;
   }
+
+  const showDriveToast = (type: 'success' | 'error', text: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setDriveToast({ type, text });
+    toastTimerRef.current = window.setTimeout(() => {
+      setDriveToast(null);
+      toastTimerRef.current = null;
+    }, type === 'success' ? 3000 : 3800);
+  };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -102,6 +127,7 @@ function TailorAppShell() {
           setAsyncError(err as Error);
         }
       } else {
+        clearDriveAccessToken();
         setProfile(null);
         setCustomers([]);
         setOrders([]);
@@ -109,7 +135,12 @@ function TailorAppShell() {
       }
       setAuthReady(true);
     });
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const uid = user?.uid;
@@ -146,6 +177,18 @@ function TailorAppShell() {
       unsubDaily();
     };
   }, [authReady, uid]);
+
+  // Automatically trigger one-time legacy Firestore migration + Drive initial sync when reconnecting
+  useEffect(() => {
+    if (!user) return;
+    const handleOnline = () => {
+      void ensureUserProfile(user).then((p) => {
+        setProfile(p);
+      });
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [user]);
 
   // Keep Screen On via Screen Wake Lock API when enabled
   const keepScreenOn = profile?.keepScreenOn ?? false;
@@ -234,6 +277,58 @@ function TailorAppShell() {
     setEditingOrder(order);
     setPreselectedCustomer(null);
     setOrderModalOpen(true);
+  };
+
+  const handleSyncBackup = async (): Promise<boolean> => {
+    if (!user) return false;
+    setDriveSyncing(true);
+    try {
+      const res = await syncUserToGoogleDrive(user, { confirmedOverwrite: false });
+      if (res.status === 'offline') {
+        showDriveToast('error', t.driveSync.offlineError);
+        return false;
+      }
+      if (res.status === 'auth_cancelled') {
+        showDriveToast('error', t.driveSync.authCancelled);
+        return false;
+      }
+      if (res.status === 'needs_confirmation') {
+        setDriveConfirmInfo({
+          customersCount: res.customersCount,
+          ordersCount: res.ordersCount,
+          dailyCount: res.dailyCount,
+        });
+        return false;
+      }
+      showDriveToast('success', t.driveSync.syncedSuccess);
+      return true;
+    } catch {
+      showDriveToast('error', t.driveSync.authCancelled);
+      return false;
+    } finally {
+      setDriveSyncing(false);
+    }
+  };
+
+  const handleConfirmDriveOverwrite = async () => {
+    if (!user) return;
+    setDriveSyncing(true);
+    try {
+      const res = await syncUserToGoogleDrive(user, { confirmedOverwrite: true });
+      setDriveConfirmInfo(null);
+      if (res.status === 'synced') {
+        showDriveToast('success', t.driveSync.syncedSuccess);
+      } else if (res.status === 'offline') {
+        showDriveToast('error', t.driveSync.offlineError);
+      } else if (res.status === 'auth_cancelled') {
+        showDriveToast('error', t.driveSync.authCancelled);
+      }
+    } catch {
+      setDriveConfirmInfo(null);
+      showDriveToast('error', t.driveSync.authCancelled);
+    } finally {
+      setDriveSyncing(false);
+    }
   };
 
   return (
@@ -373,7 +468,7 @@ function TailorAppShell() {
             onNewOrder={() => openNewOrder()}
             onOpenCustomers={() => setActiveTab('customers')}
             onOpenOrders={() => setActiveTab('orders')}
-            onSyncBackup={() => touchLastBackup(user.uid)}
+            onSyncBackup={handleSyncBackup}
             onSelectOrder={(order) => {
               setActiveTab('orders');
               if (order.status !== 'delivered') {
@@ -496,7 +591,7 @@ function TailorAppShell() {
             dailyEntries={dailyEntries}
             onUpdateProfileInfo={(data) => updateUserProfileInfo(user.uid, data)}
             onUpdatePreferences={(prefs) => updateUserPreferences(user.uid, prefs)}
-            onSyncBackup={() => touchLastBackup(user.uid)}
+            onSyncBackup={handleSyncBackup}
             onImportBackup={(rawJson) =>
               importBackupData(user.uid, profile, customers, orders, dailyEntries, rawJson)
             }
@@ -594,6 +689,83 @@ function TailorAppShell() {
           initialKind={notifyTarget.initialKind}
           onClose={() => setNotifyTarget(null)}
         />
+      )}
+
+      {/* Google Drive Overwrite Confirmation Modal */}
+      {driveConfirmInfo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#2E3A78]/10 text-[#2E3A78] flex items-center justify-center shrink-0">
+                  <CloudUpload className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {t.driveSync.confirmTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={driveSyncing}
+                onClick={() => setDriveConfirmInfo(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {t.driveSync.confirmBody}
+            </p>
+
+            <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-3 border border-slate-200/80 text-center">
+              <div>
+                <p className="text-base font-bold text-slate-900">{driveConfirmInfo.customersCount}</p>
+                <p className="text-[11px] text-slate-500">{t.customers.countLabel}</p>
+              </div>
+              <div>
+                <p className="text-base font-bold text-slate-900">{driveConfirmInfo.ordersCount}</p>
+                <p className="text-[11px] text-slate-500">{t.nav.orders}</p>
+              </div>
+              <div>
+                <p className="text-base font-bold text-slate-900">{driveConfirmInfo.dailyCount}</p>
+                <p className="text-[11px] text-slate-500">{t.nav.daily}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={driveSyncing}
+                onClick={() => setDriveConfirmInfo(null)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {t.customers.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={driveSyncing}
+                onClick={handleConfirmDriveOverwrite}
+                className="px-4 py-2.5 rounded-xl bg-[#2E3A78] hover:bg-[#232d5e] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <CloudUpload className="w-4 h-4" />
+                <span>{driveSyncing ? '...' : t.driveSync.confirmButton}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Non-intrusive Google Drive Sync Toast */}
+      {driveToast && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 no-print bg-white border-slate-200 text-slate-900">
+          {driveToast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : (
+            <CloudUpload className="w-4 h-4 text-rose-600 shrink-0" />
+          )}
+          <span>{driveToast.text}</span>
+        </div>
       )}
 
       <OfflineIndicator lang={lang} />

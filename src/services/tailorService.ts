@@ -1,22 +1,21 @@
-import { User } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
-  increment,
+  getDocs,
   limit,
-  onSnapshot,
   query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-  waitForPendingWrites,
   where,
-  writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  clearDriveAccessToken,
+  db,
+  getDriveAccessToken,
+  setDriveAccessToken,
+  WORKSPACE_SCOPES,
+} from '../firebase';
 import {
   AVATAR_COLORS,
   Customer,
@@ -41,6 +40,28 @@ import {
   StyleOptions,
   UserProfile,
 } from '../types';
+import {
+  createDriveBackupFile,
+  downloadDriveBackup,
+  DriveAuthError,
+  findDriveBackupFile,
+  mergeVaults,
+  updateDriveBackupFile,
+} from './googleDriveSync';
+import {
+  extractMillis,
+  hydrateCustomer,
+  hydrateDailyEntry,
+  hydrateOrder,
+  hydrateProfile,
+  loadLocalVault,
+  LocalVaultState,
+  saveLocalVault,
+  SerializedCustomer,
+  SerializedDailyEntry,
+  SerializedOrder,
+  SerializedProfile,
+} from './localStore';
 
 function clampStr(val: string | undefined | null, maxLen: number): string {
   if (!val) return '';
@@ -139,77 +160,15 @@ function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${rand}`;
 }
 
-function getProfileCacheKey(uid: string): string {
-  return `tailor_profile_cache_${uid}`;
-}
-
-function saveCachedProfile(uid: string, profile: UserProfile): void {
-  try {
-    const clean = { ...profile };
-    delete clean.createdAt;
-    delete clean.updatedAt;
-    localStorage.setItem(getProfileCacheKey(uid), JSON.stringify(clean));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function loadCachedProfile(uid: string): UserProfile | null {
-  try {
-    const raw = localStorage.getItem(getProfileCacheKey(uid));
-    if (!raw) return null;
-    return JSON.parse(raw) as UserProfile;
-  } catch {
-    return null;
-  }
-}
-
-function isOfflineError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  const code = (error as { code?: string })?.code;
-  return (
-    (typeof navigator !== 'undefined' && !navigator.onLine) ||
-    code === 'unavailable' ||
-    msg.includes('offline') ||
-    msg.includes('unavailable')
-  );
-}
-
-const MUTATION_ACK_TIMEOUT_MS = 8000;
-
-async function awaitMutation<T>(promise: Promise<T>): Promise<T | undefined> {
-  promise.catch(() => {});
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    await Promise.race([
-      promise,
-      new Promise<void>((resolve) => setTimeout(resolve, 250)),
-    ]);
-    return undefined;
-  }
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), MUTATION_ACK_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  }
-}
-
-export async function ensureUserProfile(user: User): Promise<UserProfile> {
-  const path = `users/${user.uid}`;
-  const ref = doc(db, 'users', user.uid);
-  const fallbackProfile: UserProfile = {
+function createDefaultSerializedProfile(user: User): SerializedProfile {
+  const now = Date.now();
+  return {
     uid: user.uid,
     email: clampStr(user.email, 254),
-    displayName: clampStr(user.displayName || user.email?.split('@')[0] || 'Master Tailor', LIMITS.DISPLAY_NAME),
+    displayName: clampStr(
+      user.displayName || user.email?.split('@')[0] || 'Master Tailor',
+      LIMITS.DISPLAY_NAME,
+    ),
     shopName: 'Expert Tailor NoteBook',
     shopSubName: '',
     shopAddress: '',
@@ -221,34 +180,452 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     nextCustomerSeq: 1,
     nextOrderSeq: 1,
     lastBackupAt: '',
+    createdAtMs: now,
+    updatedAtMs: now,
   };
+}
+
+function createEmptyVault(user: User): LocalVaultState {
+  return {
+    version: 1,
+    uid: user.uid,
+    profile: createDefaultSerializedProfile(user),
+    customers: [],
+    orders: [],
+    dailySchedule: [],
+    deleted: {
+      customers: {},
+      orders: {},
+      dailySchedule: {},
+    },
+    migratedFromFirestore: false,
+    lastDriveSyncAt: '',
+  };
+}
+
+const vaultCache = new Map<string, LocalVaultState>();
+const vaultSubscribers = new Map<string, Set<() => void>>();
+
+function notifyVaultSubscribers(uid: string): void {
+  const subs = vaultSubscribers.get(uid);
+  if (!subs) return;
+  for (const fn of subs) {
+    fn();
+  }
+}
+
+function subscribeVault(uid: string, cb: () => void): () => void {
+  let subs = vaultSubscribers.get(uid);
+  if (!subs) {
+    subs = new Set();
+    vaultSubscribers.set(uid, subs);
+  }
+  subs.add(cb);
+  return () => {
+    subs?.delete(cb);
+  };
+}
+
+async function getVault(uid: string): Promise<LocalVaultState | null> {
+  const cached = vaultCache.get(uid);
+  if (cached) return cached;
+  const loaded = await loadLocalVault(uid);
+  if (loaded) {
+    vaultCache.set(uid, loaded);
+    return loaded;
+  }
+  return null;
+}
+
+async function commitVault(vault: LocalVaultState): Promise<void> {
+  vaultCache.set(vault.uid, vault);
+  await saveLocalVault(vault);
+  notifyVaultSubscribers(vault.uid);
+}
+
+function normalizeLegacyProfile(
+  uid: string,
+  email: string,
+  raw: Record<string, unknown>,
+): SerializedProfile {
+  const now = Date.now();
+  const createdAtMs = extractMillis(raw.createdAt, now);
+  const updatedAtMs = extractMillis(raw.updatedAt, createdAtMs);
+  return {
+    uid,
+    email: clampStr((raw.email as string) || email, 254),
+    displayName: clampStr((raw.displayName as string) || 'Master Tailor', LIMITS.DISPLAY_NAME),
+    shopName: clampStr((raw.shopName as string) || 'Expert Tailor NoteBook', LIMITS.SHOP_NAME),
+    shopSubName: clampStr(raw.shopSubName as string, LIMITS.SHOP_SUB_NAME),
+    shopAddress: clampStr(raw.shopAddress as string, LIMITS.ADDRESS),
+    phone: clampStr(raw.phone as string, LIMITS.PHONE),
+    language: raw.language === 'ur' ? 'ur' : 'en',
+    unit: raw.unit === 'cm' ? 'cm' : 'in',
+    keepScreenOn: Boolean(raw.keepScreenOn),
+    dailySuitLimit: Math.max(1, Math.min(50, Math.floor(Number(raw.dailySuitLimit) || 4))),
+    nextCustomerSeq: Math.max(1, Math.floor(Number(raw.nextCustomerSeq) || 1)),
+    nextOrderSeq: Math.max(1, Math.floor(Number(raw.nextOrderSeq) || 1)),
+    lastBackupAt: clampStr(raw.lastBackupAt as string, 64),
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+function normalizeLegacyCustomer(
+  uid: string,
+  id: string,
+  raw: Record<string, unknown>,
+): SerializedCustomer {
+  const now = Date.now();
+  const createdAtMs = extractMillis(raw.createdAt, now);
+  const updatedAtMs = extractMillis(raw.updatedAt, createdAtMs);
+  const custNum = Math.max(1, Math.min(10000000, Math.floor(Number(raw.customerNumber) || 1)));
+  return {
+    id,
+    ownerId: uid,
+    customerNumber: custNum,
+    serialNumber: clampStr(raw.serialNumber as string, LIMITS.SERIAL_NUMBER) || String(custNum),
+    name: clampStr(raw.name as string, LIMITS.CUSTOMER_NAME) || 'Customer',
+    nick: clampStr(raw.nick as string, LIMITS.NICK),
+    address: clampStr(raw.address as string, LIMITS.ADDRESS),
+    phone: clampStr(raw.phone as string, LIMITS.PHONE),
+    avatarColor:
+      typeof raw.avatarColor === 'string' &&
+      AVATAR_COLORS.includes(raw.avatarColor as (typeof AVATAR_COLORS)[number])
+        ? raw.avatarColor
+        : AVATAR_COLORS[0],
+    garmentCategory: sanitizeGarmentCategory(raw.garmentCategory),
+    measurements: sanitizeMeasurements((raw.measurements as Partial<Measurements>) || {}),
+    extraMeasurements: sanitizeExtraMeasurements(raw.extraMeasurements as ExtraMeasurements),
+    styleFlags: sanitizeStyleFlags((raw.styleFlags as Partial<StyleFlags>) || {}),
+    styleOptions: sanitizeStyleOptions((raw.styleOptions as Partial<StyleOptions>) || {}),
+    extraStyleOptions: sanitizeExtraStyleOptions(raw.extraStyleOptions as ExtraStyleOptions),
+    extraInfo: clampStr(raw.extraInfo as string, LIMITS.EXTRA_INFO),
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+function normalizeLegacyOrder(
+  uid: string,
+  id: string,
+  raw: Record<string, unknown>,
+): SerializedOrder {
+  const now = Date.now();
+  const createdAtMs = extractMillis(raw.createdAt, now);
+  const updatedAtMs = extractMillis(raw.updatedAt, createdAtMs);
+  const totalAmount = Math.max(0, Math.min(10000000, Number(raw.totalAmount) || 0));
+  const advancePaid = Math.max(0, Math.min(totalAmount, Number(raw.advancePaid) || 0));
+  return {
+    id,
+    ownerId: uid,
+    orderNumber: Math.max(1, Math.floor(Number(raw.orderNumber) || 1)),
+    customerId: clampStr(raw.customerId as string, 128),
+    customerName: clampStr(raw.customerName as string, LIMITS.CUSTOMER_NAME) || 'Customer',
+    customerPhone: clampStr(raw.customerPhone as string, LIMITS.PHONE),
+    garmentType: clampStr(raw.garmentType as string, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
+    suitCount: Math.max(1, Math.min(100, Math.floor(Number(raw.suitCount) || 1))),
+    totalAmount,
+    advancePaid,
+    status: isValidOrderStatus(raw.status) ? raw.status : 'pending',
+    deliveryDate: clampStr(raw.deliveryDate as string, LIMITS.DELIVERY_DATE),
+    notes: clampStr(raw.notes as string, LIMITS.ORDER_NOTES),
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+function normalizeLegacyDailyEntry(
+  uid: string,
+  id: string,
+  raw: Record<string, unknown>,
+): SerializedDailyEntry {
+  const now = Date.now();
+  const createdAtMs = extractMillis(raw.createdAt, now);
+  const updatedAtMs = extractMillis(raw.updatedAt, createdAtMs);
+  return {
+    id,
+    ownerId: uid,
+    date: clampStr(raw.date as string, 10),
+    customerName: clampStr(raw.customerName as string, LIMITS.CUSTOMER_NAME) || 'Customer',
+    suitCount: Math.max(1, Math.min(50, Math.floor(Number(raw.suitCount) || 1))),
+    completed: Boolean(raw.completed),
+    notes: clampStr(raw.notes as string, LIMITS.SCHEDULE_NOTES),
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+async function migrateLegacyFirestoreOnce(user: User, currentVault: LocalVaultState): Promise<LocalVaultState> {
+  if (currentVault.migratedFromFirestore) {
+    return currentVault;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return currentVault;
+  }
 
   try {
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      const existing = snap.data() as UserProfile;
-      saveCachedProfile(user.uid, existing);
-      return existing;
+    const userSnap = await getDoc(doc(db, 'users', user.uid));
+    if (!userSnap.exists()) {
+      const marked: LocalVaultState = {
+        ...currentVault,
+        migratedFromFirestore: true,
+      };
+      await commitVault(marked);
+      return marked;
     }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return loadCachedProfile(user.uid) || fallbackProfile;
-    }
-    const newProfile = {
-      ...fallbackProfile,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+
+    const [custSnap, ordSnap, dailySnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'users', user.uid, 'customers'),
+          where('ownerId', '==', user.uid),
+          limit(500),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, 'users', user.uid, 'orders'),
+          where('ownerId', '==', user.uid),
+          limit(200),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, 'users', user.uid, 'dailySchedule'),
+          where('ownerId', '==', user.uid),
+          limit(500),
+        ),
+      ),
+    ]);
+
+    const legacyProfile = normalizeLegacyProfile(
+      user.uid,
+      user.email || '',
+      userSnap.data() as Record<string, unknown>,
+    );
+    const legacyCustomers = custSnap.docs.map((d) =>
+      normalizeLegacyCustomer(user.uid, d.id, d.data() as Record<string, unknown>),
+    );
+    const legacyOrders = ordSnap.docs.map((d) =>
+      normalizeLegacyOrder(user.uid, d.id, d.data() as Record<string, unknown>),
+    );
+    const legacyDaily = dailySnap.docs.map((d) =>
+      normalizeLegacyDailyEntry(user.uid, d.id, d.data() as Record<string, unknown>),
+    );
+
+    const legacyVault: LocalVaultState = {
+      version: 1,
+      uid: user.uid,
+      profile: legacyProfile,
+      customers: legacyCustomers,
+      orders: legacyOrders,
+      dailySchedule: legacyDaily,
+      deleted: { customers: {}, orders: {}, dailySchedule: {} },
+      migratedFromFirestore: true,
+      lastDriveSyncAt: '',
     };
-    await setDoc(ref, newProfile);
-    const createdSnap = await getDoc(ref);
-    const resolved = (createdSnap.exists() ? createdSnap.data() : fallbackProfile) as UserProfile;
-    saveCachedProfile(user.uid, resolved);
-    return resolved;
-  } catch (error) {
-    if (isOfflineError(error)) {
-      return loadCachedProfile(user.uid) || fallbackProfile;
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
+
+    const merged = mergeVaults(currentVault, legacyVault);
+    merged.migratedFromFirestore = true;
+    await commitVault(merged);
+    return merged;
+  } catch {
+    // Keep migratedFromFirestore false if network/transient read failed so next online check retries
+    return currentVault;
   }
+}
+
+async function syncNonDestructiveOnAuth(uid: string): Promise<void> {
+  const token = getDriveAccessToken();
+  if (!token) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+  let vault = await getVault(uid);
+  if (!vault) return;
+
+  try {
+    const remoteMeta = await findDriveBackupFile(token);
+    if (remoteMeta) {
+      const remoteVault = await downloadDriveBackup(token, remoteMeta.id);
+      if (remoteVault) {
+        const merged = mergeVaults(vault, remoteVault);
+        await commitVault(merged);
+        vault = merged;
+      }
+      return;
+    }
+
+    const hasRecordsToPreserve =
+      vault.customers.length > 0 ||
+      vault.orders.length > 0 ||
+      vault.dailySchedule.length > 0 ||
+      Boolean(vault.profile.shopSubName || vault.profile.shopAddress || vault.profile.phone);
+
+    if (hasRecordsToPreserve) {
+      const nowIso = new Date().toISOString().slice(0, 64);
+      const stamped: LocalVaultState = {
+        ...vault,
+        profile: {
+          ...vault.profile,
+          lastBackupAt: nowIso,
+        },
+        lastDriveSyncAt: nowIso,
+      };
+      await createDriveBackupFile(token, stamped);
+      await commitVault(stamped);
+    }
+  } catch (err) {
+    if (err instanceof DriveAuthError) {
+      clearDriveAccessToken();
+    }
+  }
+}
+
+async function acquireFreshDriveToken(emailHint?: string | null): Promise<string | null> {
+  const scopedProvider = new GoogleAuthProvider();
+  for (const scope of WORKSPACE_SCOPES) {
+    scopedProvider.addScope(scope);
+  }
+  if (emailHint) {
+    scopedProvider.setCustomParameters({ login_hint: emailHint });
+  }
+  const result = await signInWithPopup(auth, scopedProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  const token = credential?.accessToken || null;
+  if (token) {
+    setDriveAccessToken(token);
+  }
+  return token;
+}
+
+export type DriveSyncResult =
+  | {
+      status: 'synced';
+      customersCount: number;
+      ordersCount: number;
+      dailyCount: number;
+      createdNew: boolean;
+    }
+  | {
+      status: 'needs_confirmation';
+      customersCount: number;
+      ordersCount: number;
+      dailyCount: number;
+    }
+  | { status: 'offline' }
+  | { status: 'auth_cancelled' };
+
+export async function syncUserToGoogleDrive(
+  user: User,
+  options?: { confirmedOverwrite?: boolean },
+): Promise<DriveSyncResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { status: 'offline' };
+  }
+
+  let vault = (await getVault(user.uid)) || createEmptyVault(user);
+  if (!vault.migratedFromFirestore) {
+    vault = await migrateLegacyFirestoreOnce(user, vault);
+  }
+
+  let token = getDriveAccessToken();
+  if (!token) {
+    try {
+      token = await acquireFreshDriveToken(user.email);
+    } catch {
+      return { status: 'auth_cancelled' };
+    }
+  }
+  if (!token) {
+    return { status: 'auth_cancelled' };
+  }
+
+  const runWithToken = async (activeToken: string, canRetryAuth: boolean): Promise<DriveSyncResult> => {
+    try {
+      const existingFile = await findDriveBackupFile(activeToken);
+      if (!existingFile) {
+        const nowIso = new Date().toISOString().slice(0, 64);
+        const nextVault: LocalVaultState = {
+          ...vault,
+          profile: {
+            ...vault.profile,
+            lastBackupAt: nowIso,
+          },
+          lastDriveSyncAt: nowIso,
+        };
+        await createDriveBackupFile(activeToken, nextVault);
+        await commitVault(nextVault);
+        return {
+          status: 'synced',
+          customersCount: nextVault.customers.length,
+          ordersCount: nextVault.orders.length,
+          dailyCount: nextVault.dailySchedule.length,
+          createdNew: true,
+        };
+      }
+
+      const remoteVault = await downloadDriveBackup(activeToken, existingFile.id);
+      const merged = remoteVault ? mergeVaults(vault, remoteVault) : vault;
+      await commitVault(merged);
+      vault = merged;
+
+      if (!options?.confirmedOverwrite) {
+        return {
+          status: 'needs_confirmation',
+          customersCount: merged.customers.length,
+          ordersCount: merged.orders.length,
+          dailyCount: merged.dailySchedule.length,
+        };
+      }
+
+      const nowIso = new Date().toISOString().slice(0, 64);
+      const finalVault: LocalVaultState = {
+        ...merged,
+        profile: {
+          ...merged.profile,
+          lastBackupAt: nowIso,
+        },
+        lastDriveSyncAt: nowIso,
+      };
+      await updateDriveBackupFile(activeToken, existingFile.id, finalVault);
+      await commitVault(finalVault);
+      return {
+        status: 'synced',
+        customersCount: finalVault.customers.length,
+        ordersCount: finalVault.orders.length,
+        dailyCount: finalVault.dailySchedule.length,
+        createdNew: false,
+      };
+    } catch (err) {
+      if (err instanceof DriveAuthError && canRetryAuth) {
+        clearDriveAccessToken();
+        try {
+          const fresh = await acquireFreshDriveToken(user.email);
+          if (!fresh) return { status: 'auth_cancelled' };
+          return runWithToken(fresh, false);
+        } catch {
+          return { status: 'auth_cancelled' };
+        }
+      }
+      throw err;
+    }
+  };
+
+  return runWithToken(token, true);
+}
+
+export async function ensureUserProfile(user: User): Promise<UserProfile> {
+  let vault = await getVault(user.uid);
+  if (!vault) {
+    vault = createEmptyVault(user);
+    await commitVault(vault);
+  }
+
+  vault = await migrateLegacyFirestoreOnce(user, vault);
+  void syncNonDestructiveOnAuth(user.uid);
+
+  return hydrateProfile(vault.profile);
 }
 
 export function subscribeUserProfile(
@@ -256,100 +633,96 @@ export function subscribeUserProfile(
   onData: (profile: UserProfile | null) => void,
   onError: (err: Error) => void,
 ) {
-  const path = `users/${uid}`;
-  return onSnapshot(
-    doc(db, 'users', uid),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as UserProfile;
-        saveCachedProfile(uid, data);
-        onData(data);
-      } else {
-        onData(null);
-      }
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, path);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    },
-  );
+  let active = true;
+  const emit = async () => {
+    try {
+      const vault = await getVault(uid);
+      if (!active) return;
+      onData(vault ? hydrateProfile(vault.profile) : null);
+    } catch (err) {
+      if (active) onError(err as Error);
+    }
+  };
+  void emit();
+  const unsub = subscribeVault(uid, () => {
+    void emit();
+  });
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export async function updateUserProfileInfo(
   uid: string,
   data: { displayName: string; shopSubName: string; shopAddress: string; phone: string },
 ): Promise<void> {
-  const path = `users/${uid}`;
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid), {
-        displayName: clampStr(data.displayName, LIMITS.DISPLAY_NAME) || 'Master Tailor',
-        shopSubName: clampStr(data.shopSubName, LIMITS.SHOP_SUB_NAME),
-        shopAddress: clampStr(data.shopAddress, LIMITS.ADDRESS),
-        phone: clampStr(data.phone, LIMITS.PHONE),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      displayName: clampStr(data.displayName, LIMITS.DISPLAY_NAME) || 'Master Tailor',
+      shopSubName: clampStr(data.shopSubName, LIMITS.SHOP_SUB_NAME),
+      shopAddress: clampStr(data.shopAddress, LIMITS.ADDRESS),
+      phone: clampStr(data.phone, LIMITS.PHONE),
+      updatedAtMs: now,
+    },
+  });
 }
 
 export async function updateUserPreferences(
   uid: string,
   prefs: { language: LanguageCode; unit: MeasurementUnit; keepScreenOn: boolean },
 ): Promise<void> {
-  const path = `users/${uid}`;
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid), {
-        language: prefs.language === 'ur' ? 'ur' : 'en',
-        unit: prefs.unit === 'cm' ? 'cm' : 'in',
-        keepScreenOn: Boolean(prefs.keepScreenOn),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      language: prefs.language === 'ur' ? 'ur' : 'en',
+      unit: prefs.unit === 'cm' ? 'cm' : 'in',
+      keepScreenOn: Boolean(prefs.keepScreenOn),
+      updatedAtMs: now,
+    },
+  });
 }
 
 export async function touchLastBackup(uid: string): Promise<void> {
-  const path = `users/${uid}`;
-  try {
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      await Promise.race([
-        waitForPendingWrites(db).catch(() => {}),
-        new Promise<void>((resolve) => setTimeout(resolve, 5000)),
-      ]);
-    }
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid), {
-        lastBackupAt: new Date().toISOString().slice(0, 64),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+  const currentUser = auth.currentUser;
+  if (currentUser && currentUser.uid === uid) {
+    await syncUserToGoogleDrive(currentUser, { confirmedOverwrite: true });
+    return;
   }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const nowIso = new Date().toISOString().slice(0, 64);
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      lastBackupAt: nowIso,
+      updatedAtMs: Date.now(),
+    },
+  });
 }
 
 export async function updateDailySuitLimit(uid: string, limitVal: number): Promise<void> {
-  const path = `users/${uid}`;
+  const vault = await getVault(uid);
+  if (!vault) return;
   const cleanLimit = Math.max(1, Math.min(50, Math.floor(Number(limitVal) || 4)));
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid), {
-        dailySuitLimit: cleanLimit,
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      dailySuitLimit: cleanLimit,
+      updatedAtMs: Date.now(),
+    },
+  });
 }
 
 export function subscribeCustomers(
@@ -357,26 +730,26 @@ export function subscribeCustomers(
   onData: (customers: Customer[]) => void,
   onError: (err: Error) => void,
 ) {
-  const path = `users/${uid}/customers`;
-  const q = query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid), limit(500));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items: Customer[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<Customer, 'id'>),
-      }));
+  let active = true;
+  const emit = async () => {
+    try {
+      const vault = await getVault(uid);
+      if (!active) return;
+      const items = (vault?.customers || []).map(hydrateCustomer);
       items.sort((a, b) => (b.customerNumber || 0) - (a.customerNumber || 0));
       onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    },
-  );
+    } catch (err) {
+      if (active) onError(err as Error);
+    }
+  };
+  void emit();
+  const unsub = subscribeVault(uid, () => {
+    void emit();
+  });
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export interface CustomerFormInput {
@@ -400,8 +773,11 @@ export async function createCustomer(
   customerNumber: number,
   input: CustomerFormInput,
 ): Promise<string> {
+  const vault = await getVault(uid);
+  if (!vault) throw new Error('User profile not initialized');
+
   const id = makeDocId('cust');
-  const path = `users/${uid}/customers/${id}`;
+  const now = Date.now();
   const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
     ? input.avatarColor
     : AVATAR_COLORS[0];
@@ -410,7 +786,8 @@ export async function createCustomer(
   const cleanExtraMeas = sanitizeExtraMeasurements(input.extraMeasurements);
   const cleanExtraOpts = sanitizeExtraStyleOptions(input.extraStyleOptions);
 
-  const customerPayload: Record<string, unknown> = {
+  const newCustomer: SerializedCustomer = {
+    id,
     ownerId: uid,
     customerNumber: cleanCustNum,
     serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(cleanCustNum),
@@ -421,74 +798,26 @@ export async function createCustomer(
     avatarColor: validColor,
     garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
     measurements: sanitizeMeasurements(input.measurements),
+    ...(Object.keys(cleanExtraMeas).length > 0 ? { extraMeasurements: cleanExtraMeas } : {}),
     styleFlags: sanitizeStyleFlags(input.styleFlags),
     styleOptions: sanitizeStyleOptions(input.styleOptions),
+    ...(Object.keys(cleanExtraOpts).length > 0 ? { extraStyleOptions: cleanExtraOpts } : {}),
     extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAtMs: now,
+    updatedAtMs: now,
   };
 
-  if (Object.keys(cleanExtraMeas).length > 0) {
-    customerPayload.extraMeasurements = cleanExtraMeas;
-  }
-  if (Object.keys(cleanExtraOpts).length > 0) {
-    customerPayload.extraStyleOptions = cleanExtraOpts;
-  }
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      nextCustomerSeq: Math.max((vault.profile.nextCustomerSeq || 1) + 1, cleanCustNum + 1),
+      updatedAtMs: now,
+    },
+    customers: [newCustomer, ...vault.customers],
+  });
 
-  try {
-    const batch = writeBatch(db);
-    const customerRef = doc(db, 'users', uid, 'customers', id);
-    const userRef = doc(db, 'users', uid);
-
-    batch.set(customerRef, customerPayload);
-
-    batch.update(userRef, {
-      nextCustomerSeq: increment(1),
-      lastBackupAt: new Date().toISOString().slice(0, 64),
-      updatedAt: serverTimestamp(),
-    });
-
-    await awaitMutation(batch.commit());
-    return id;
-  } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === 'permission-denied' || String(error).toLowerCase().includes('permission')) {
-      const customerRef = doc(db, 'users', uid, 'customers', id);
-      const userRef = doc(db, 'users', uid);
-      try {
-        await awaitMutation(setDoc(customerRef, customerPayload));
-        // Customer created; update sequence counter separately (non-fatal if profile doc needs repair)
-        try {
-          await awaitMutation(
-            updateDoc(userRef, {
-              nextCustomerSeq: increment(1),
-              lastBackupAt: new Date().toISOString().slice(0, 64),
-              updatedAt: serverTimestamp(),
-            }),
-          );
-        } catch {
-          // ignore counter update failure so customer save succeeds
-        }
-        return id;
-      } catch (custErr) {
-        let userExists = 'unknown';
-        try {
-          const uSnap = await getDoc(userRef);
-          userExists = uSnap.exists()
-            ? `yes(keys=${Object.keys(uSnap.data() as Record<string, unknown>).join(',')})`
-            : 'no';
-        } catch {
-          userExists = 'err';
-        }
-        const measObj = customerPayload.measurements as Record<string, unknown>;
-        const soObj = customerPayload.styleOptions as Record<string, unknown>;
-        const diag = `userExists=${userExists}; custNum=${cleanCustNum}; serialLen=${String(customerPayload.serialNumber).length}; nameLen=${String(customerPayload.name).length}; cat=${String(customerPayload.garmentCategory)}; mKeys=${Object.keys(measObj).join(',')}; so=${Object.values(soObj).join('|')}; emKeys=${Object.keys(cleanExtraMeas).length}; esoKeys=${Object.keys(cleanExtraOpts).length}`;
-        const baseMsg = custErr instanceof Error ? custErr.message : String(custErr);
-        handleFirestoreError(new Error(`${baseMsg} (${diag})`), OperationType.CREATE, path);
-      }
-    }
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  return id;
 }
 
 export async function updateCustomer(
@@ -497,99 +826,63 @@ export async function updateCustomer(
   input: CustomerFormInput,
   existingCustomer?: Customer,
 ): Promise<void> {
-  const path = `users/${uid}/customers/${customerId}`;
-  const docRef = doc(db, 'users', uid, 'customers', customerId);
+  const vault = await getVault(uid);
+  if (!vault) return;
+
+  const now = Date.now();
   const validColor = AVATAR_COLORS.includes(input.avatarColor as (typeof AVATAR_COLORS)[number])
     ? input.avatarColor
     : AVATAR_COLORS[0];
-
   const cleanExtraMeas = sanitizeExtraMeasurements(input.extraMeasurements);
   const cleanExtraOpts = sanitizeExtraStyleOptions(input.extraStyleOptions);
 
-  const payload: Record<string, unknown> = {
-    serialNumber:
-      clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) ||
-      String(existingCustomer?.customerNumber || 1),
-    name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
-    nick: clampStr(input.nick, LIMITS.NICK),
-    address: clampStr(input.address, LIMITS.ADDRESS),
-    phone: clampStr(input.phone, LIMITS.PHONE),
-    avatarColor: validColor,
-    garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
-    measurements: sanitizeMeasurements(input.measurements),
-    styleFlags: sanitizeStyleFlags(input.styleFlags),
-    styleOptions: sanitizeStyleOptions(input.styleOptions),
-    extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
-    updatedAt: serverTimestamp(),
-  };
-
-  if (Object.keys(cleanExtraMeas).length > 0 || existingCustomer?.extraMeasurements) {
-    payload.extraMeasurements = cleanExtraMeas;
-  }
-  if (Object.keys(cleanExtraOpts).length > 0 || existingCustomer?.extraStyleOptions) {
-    payload.extraStyleOptions = cleanExtraOpts;
-  }
-
-  if (existingCustomer) {
-    payload.customerNumber = Math.max(
+  const updatedCustomers = vault.customers.map((c) => {
+    if (c.id !== customerId) return c;
+    const custNum = Math.max(
       1,
-      Math.min(10000000, Math.floor(Number(existingCustomer.customerNumber) || 1)),
+      Math.min(10000000, Math.floor(Number(existingCustomer?.customerNumber ?? c.customerNumber) || 1)),
     );
-    if (!(existingCustomer.createdAt instanceof Timestamp)) {
-      payload.createdAt = serverTimestamp();
-    }
-  }
+    return {
+      ...c,
+      customerNumber: custNum,
+      serialNumber: clampStr(input.serialNumber, LIMITS.SERIAL_NUMBER) || String(custNum),
+      name: clampStr(input.name, LIMITS.CUSTOMER_NAME),
+      nick: clampStr(input.nick, LIMITS.NICK),
+      address: clampStr(input.address, LIMITS.ADDRESS),
+      phone: clampStr(input.phone, LIMITS.PHONE),
+      avatarColor: validColor,
+      garmentCategory: sanitizeGarmentCategory(input.garmentCategory),
+      measurements: sanitizeMeasurements(input.measurements),
+      extraMeasurements: cleanExtraMeas,
+      styleFlags: sanitizeStyleFlags(input.styleFlags),
+      styleOptions: sanitizeStyleOptions(input.styleOptions),
+      extraStyleOptions: cleanExtraOpts,
+      extraInfo: clampStr(input.extraInfo, LIMITS.EXTRA_INFO),
+      updatedAtMs: now,
+    };
+  });
 
-  try {
-    await awaitMutation(updateDoc(docRef, payload));
-  } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === 'permission-denied' || String(error).toLowerCase().includes('permission')) {
-      try {
-        const snap = await Promise.race([
-          getDoc(docRef),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
-        ]);
-        if (snap && snap.exists()) {
-          const serverData = snap.data() as Record<string, unknown>;
-          const retryPayload: Record<string, unknown> = {
-            ...payload,
-            customerNumber: Math.max(
-              1,
-              Math.min(10000000, Math.floor(Number(serverData.customerNumber) || 1)),
-            ),
-          };
-          if (!(serverData.createdAt instanceof Timestamp)) {
-            retryPayload.createdAt = serverTimestamp();
-          } else {
-            delete retryPayload.createdAt;
-          }
-          try {
-            await awaitMutation(updateDoc(docRef, retryPayload));
-            return;
-          } catch (retryErr) {
-            const diag = `keys=[${Object.keys(serverData).join(',')}]; ownerMatch=${serverData.ownerId === uid}; custNum=${typeof serverData.customerNumber}:${String(serverData.customerNumber)}; createdAt=${serverData.createdAt instanceof Timestamp ? 'Timestamp' : typeof serverData.createdAt}`;
-            const baseMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-            handleFirestoreError(new Error(`${baseMsg} (${diag})`), OperationType.UPDATE, path);
-          }
-        }
-      } catch (diagErr) {
-        if (diagErr instanceof Error && diagErr.message.startsWith('{')) {
-          throw diagErr;
-        }
-      }
-    }
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await commitVault({
+    ...vault,
+    customers: updatedCustomers,
+  });
 }
 
 export async function deleteCustomer(uid: string, customerId: string): Promise<void> {
-  const path = `users/${uid}/customers/${customerId}`;
-  try {
-    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'customers', customerId)));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    customers: vault.customers.filter((c) => c.id !== customerId),
+    deleted: {
+      ...vault.deleted,
+      customers: {
+        ...vault.deleted.customers,
+        [customerId]: now,
+      },
+    },
+  });
 }
 
 export function subscribeOrders(
@@ -597,26 +890,26 @@ export function subscribeOrders(
   onData: (orders: Order[]) => void,
   onError: (err: Error) => void,
 ) {
-  const path = `users/${uid}/orders`;
-  const q = query(collection(db, 'users', uid, 'orders'), where('ownerId', '==', uid), limit(200));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items: Order[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<Order, 'id'>),
-      }));
+  let active = true;
+  const emit = async () => {
+    try {
+      const vault = await getVault(uid);
+      if (!active) return;
+      const items = (vault?.orders || []).map(hydrateOrder);
       items.sort((a, b) => (b.orderNumber || 0) - (a.orderNumber || 0));
       onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    },
-  );
+    } catch (err) {
+      if (active) onError(err as Error);
+    }
+  };
+  void emit();
+  const unsub = subscribeVault(uid, () => {
+    void emit();
+  });
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export interface OrderFormInput {
@@ -637,45 +930,45 @@ export async function createOrder(
   orderNumber: number,
   input: OrderFormInput,
 ): Promise<string> {
+  const vault = await getVault(uid);
+  if (!vault) throw new Error('User profile not initialized');
+
   const id = makeDocId('ord');
-  const path = `users/${uid}/orders/${id}`;
+  const now = Date.now();
   const total = Math.max(0, Math.min(10000000, Number(input.totalAmount) || 0));
   const advance = Math.max(0, Math.min(total, Number(input.advancePaid) || 0));
   const suits = Math.max(1, Math.min(100, Math.floor(Number(input.suitCount) || 1)));
+  const cleanOrderNum = Math.max(1, Math.floor(orderNumber));
 
-  try {
-    const batch = writeBatch(db);
-    const orderRef = doc(db, 'users', uid, 'orders', id);
-    const userRef = doc(db, 'users', uid);
+  const newOrder: SerializedOrder = {
+    id,
+    ownerId: uid,
+    orderNumber: cleanOrderNum,
+    customerId: input.customerId,
+    customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+    customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
+    garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
+    suitCount: suits,
+    totalAmount: total,
+    advancePaid: advance,
+    status: input.status,
+    deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
+    notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
 
-    batch.set(orderRef, {
-      ownerId: uid,
-      orderNumber: Math.max(1, Math.floor(orderNumber)),
-      customerId: input.customerId,
-      customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
-      customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
-      garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
-      suitCount: suits,
-      totalAmount: total,
-      advancePaid: advance,
-      status: input.status,
-      deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
-      notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+  await commitVault({
+    ...vault,
+    profile: {
+      ...vault.profile,
+      nextOrderSeq: Math.max((vault.profile.nextOrderSeq || 1) + 1, cleanOrderNum + 1),
+      updatedAtMs: now,
+    },
+    orders: [newOrder, ...vault.orders],
+  });
 
-    batch.update(userRef, {
-      nextOrderSeq: increment(1),
-      lastBackupAt: new Date().toISOString().slice(0, 64),
-      updatedAt: serverTimestamp(),
-    });
-
-    await awaitMutation(batch.commit());
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  return id;
 }
 
 export async function updateOrder(
@@ -683,29 +976,34 @@ export async function updateOrder(
   orderId: string,
   input: Omit<OrderFormInput, 'customerId'>,
 ): Promise<void> {
-  const path = `users/${uid}/orders/${orderId}`;
+  const vault = await getVault(uid);
+  if (!vault) return;
+
+  const now = Date.now();
   const total = Math.max(0, Math.min(10000000, Number(input.totalAmount) || 0));
   const advance = Math.max(0, Math.min(total, Number(input.advancePaid) || 0));
   const suits = Math.max(1, Math.min(100, Math.floor(Number(input.suitCount) || 1)));
 
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid, 'orders', orderId), {
-        customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
-        customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
-        garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
-        suitCount: suits,
-        totalAmount: total,
-        advancePaid: advance,
-        status: input.status,
-        deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
-        notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await commitVault({
+    ...vault,
+    orders: vault.orders.map((o) =>
+      o.id !== orderId
+        ? o
+        : {
+            ...o,
+            customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+            customerPhone: clampStr(input.customerPhone, LIMITS.PHONE),
+            garmentType: clampStr(input.garmentType, LIMITS.GARMENT_TYPE) || 'Shalwar Kameez',
+            suitCount: suits,
+            totalAmount: total,
+            advancePaid: advance,
+            status: input.status,
+            deliveryDate: clampStr(input.deliveryDate, LIMITS.DELIVERY_DATE),
+            notes: clampStr(input.notes, LIMITS.ORDER_NOTES),
+            updatedAtMs: now,
+          },
+    ),
+  });
 }
 
 export async function updateOrderStatus(
@@ -713,26 +1011,33 @@ export async function updateOrderStatus(
   orderId: string,
   status: OrderStatus,
 ): Promise<void> {
-  const path = `users/${uid}/orders/${orderId}`;
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid, 'orders', orderId), {
-        status,
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    orders: vault.orders.map((o) =>
+      o.id !== orderId ? o : { ...o, status, updatedAtMs: now },
+    ),
+  });
 }
 
 export async function deleteOrder(uid: string, orderId: string): Promise<void> {
-  const path = `users/${uid}/orders/${orderId}`;
-  try {
-    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'orders', orderId)));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    orders: vault.orders.filter((o) => o.id !== orderId),
+    deleted: {
+      ...vault.deleted,
+      orders: {
+        ...vault.deleted.orders,
+        [orderId]: now,
+      },
+    },
+  });
 }
 
 export function subscribeDailySchedule(
@@ -740,15 +1045,12 @@ export function subscribeDailySchedule(
   onData: (entries: DailyScheduleEntry[]) => void,
   onError: (err: Error) => void,
 ) {
-  const path = `users/${uid}/dailySchedule`;
-  const q = query(collection(db, 'users', uid, 'dailySchedule'), where('ownerId', '==', uid), limit(500));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items: DailyScheduleEntry[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<DailyScheduleEntry, 'id'>),
-      }));
+  let active = true;
+  const emit = async () => {
+    try {
+      const vault = await getVault(uid);
+      if (!active) return;
+      const items = (vault?.dailySchedule || []).map(hydrateDailyEntry);
       items.sort((a, b) => {
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         const aSec = a.createdAt?.seconds || 0;
@@ -756,15 +1058,18 @@ export function subscribeDailySchedule(
         return aSec - bSec;
       });
       onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    },
-  );
+    } catch (err) {
+      if (active) onError(err as Error);
+    }
+  };
+  void emit();
+  const unsub = subscribeVault(uid, () => {
+    void emit();
+  });
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export async function createDailyScheduleBatch(
@@ -773,31 +1078,29 @@ export async function createDailyScheduleBatch(
   customerName: string,
   notes: string,
 ): Promise<void> {
-  const path = `users/${uid}/dailySchedule`;
+  const vault = await getVault(uid);
+  if (!vault) return;
   const cleanName = clampStr(customerName, LIMITS.CUSTOMER_NAME);
   const cleanNotes = clampStr(notes, LIMITS.SCHEDULE_NOTES);
   if (!cleanName || segments.length === 0) return;
 
-  try {
-    const batch = writeBatch(db);
-    for (const seg of segments) {
-      const id = makeDocId('sch');
-      const count = Math.max(1, Math.min(50, Math.floor(seg.suitCount)));
-      batch.set(doc(db, 'users', uid, 'dailySchedule', id), {
-        ownerId: uid,
-        date: seg.date,
-        customerName: cleanName,
-        suitCount: count,
-        completed: false,
-        notes: cleanNotes,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    await awaitMutation(batch.commit());
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  const baseNow = Date.now();
+  const newEntries: SerializedDailyEntry[] = segments.map((seg, idx) => ({
+    id: makeDocId('sch'),
+    ownerId: uid,
+    date: seg.date,
+    customerName: cleanName,
+    suitCount: Math.max(1, Math.min(50, Math.floor(seg.suitCount))),
+    completed: false,
+    notes: cleanNotes,
+    createdAtMs: baseNow + idx,
+    updatedAtMs: baseNow + idx,
+  }));
+
+  await commitVault({
+    ...vault,
+    dailySchedule: [...vault.dailySchedule, ...newEntries],
+  });
 }
 
 export async function toggleDailyScheduleCompleted(
@@ -805,17 +1108,17 @@ export async function toggleDailyScheduleCompleted(
   entryId: string,
   completed: boolean,
 ): Promise<void> {
-  const path = `users/${uid}/dailySchedule/${entryId}`;
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid, 'dailySchedule', entryId), {
-        completed: Boolean(completed),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    dailySchedule: vault.dailySchedule.map((entry) =>
+      entry.id !== entryId
+        ? entry
+        : { ...entry, completed: Boolean(completed), updatedAtMs: now },
+    ),
+  });
 }
 
 export async function updateDailyScheduleEntry(
@@ -823,29 +1126,41 @@ export async function updateDailyScheduleEntry(
   entryId: string,
   input: { date: string; customerName: string; suitCount: number; notes: string },
 ): Promise<void> {
-  const path = `users/${uid}/dailySchedule/${entryId}`;
-  try {
-    await awaitMutation(
-      updateDoc(doc(db, 'users', uid, 'dailySchedule', entryId), {
-        date: input.date,
-        customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
-        suitCount: Math.max(1, Math.min(50, Math.floor(Number(input.suitCount) || 1))),
-        notes: clampStr(input.notes, LIMITS.SCHEDULE_NOTES),
-        updatedAt: serverTimestamp(),
-      }),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    dailySchedule: vault.dailySchedule.map((entry) =>
+      entry.id !== entryId
+        ? entry
+        : {
+            ...entry,
+            date: input.date,
+            customerName: clampStr(input.customerName, LIMITS.CUSTOMER_NAME),
+            suitCount: Math.max(1, Math.min(50, Math.floor(Number(input.suitCount) || 1))),
+            notes: clampStr(input.notes, LIMITS.SCHEDULE_NOTES),
+            updatedAtMs: now,
+          },
+    ),
+  });
 }
 
 export async function deleteDailyScheduleEntry(uid: string, entryId: string): Promise<void> {
-  const path = `users/${uid}/dailySchedule/${entryId}`;
-  try {
-    await awaitMutation(deleteDoc(doc(db, 'users', uid, 'dailySchedule', entryId)));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const vault = await getVault(uid);
+  if (!vault) return;
+  const now = Date.now();
+  await commitVault({
+    ...vault,
+    dailySchedule: vault.dailySchedule.filter((entry) => entry.id !== entryId),
+    deleted: {
+      ...vault.deleted,
+      dailySchedule: {
+        ...vault.deleted.dailySchedule,
+        [entryId]: now,
+      },
+    },
+  });
 }
 
 export interface BackupImportResult {
@@ -867,6 +1182,9 @@ export async function importBackupData(
   existingDaily: DailyScheduleEntry[],
   rawJsonText: string,
 ): Promise<BackupImportResult> {
+  const vault = await getVault(uid);
+  if (!vault) throw new Error('User profile not initialized');
+
   const parsed = JSON.parse(rawJsonText) as {
     shopProfile?: {
       displayName?: string;
@@ -885,6 +1203,7 @@ export async function importBackupData(
     throw new Error('INVALID_BACKUP_FORMAT');
   }
 
+  const now = Date.now();
   const existingCustomerByKey = new Map<string, string>();
   for (const c of existingCustomers) {
     const key = `${c.name.trim().toLowerCase()}|${(c.phone || '').trim()}|${(c.serialNumber || '').trim()}`;
@@ -895,8 +1214,7 @@ export async function importBackupData(
   let nextCustSeq = Math.max(1, Number(profile.nextCustomerSeq) || 1);
   let importedCustomers = 0;
   let skippedCustomers = 0;
-
-  const customerOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const addedCustomers: SerializedCustomer[] = [];
 
   for (const raw of parsed.customers) {
     const cleanName = clampStr(raw?.name, LIMITS.CUSTOMER_NAME);
@@ -924,61 +1242,31 @@ export async function importBackupData(
         ? raw.avatarColor
         : AVATAR_COLORS[importedCustomers % AVATAR_COLORS.length];
 
-    customerOps.push({
+    addedCustomers.push({
       id: newId,
-      payload: {
-        ownerId: uid,
-        customerNumber: nextCustSeq,
-        serialNumber: cleanSerial,
-        name: cleanName,
-        nick: clampStr(raw?.nick, LIMITS.NICK),
-        address: clampStr(raw?.address, LIMITS.ADDRESS),
-        phone: cleanPhone,
-        avatarColor: validColor,
-        garmentCategory: sanitizeGarmentCategory(raw?.garmentCategory),
-        measurements: sanitizeMeasurements(raw?.measurements || {}),
-        extraMeasurements: sanitizeExtraMeasurements(raw?.extraMeasurements),
-        styleFlags: sanitizeStyleFlags(raw?.styleFlags || {}),
-        styleOptions: sanitizeStyleOptions(raw?.styleOptions || {}),
-        extraStyleOptions: sanitizeExtraStyleOptions(raw?.extraStyleOptions),
-        extraInfo: clampStr(raw?.extraInfo, LIMITS.EXTRA_INFO),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
+      ownerId: uid,
+      customerNumber: nextCustSeq,
+      serialNumber: cleanSerial,
+      name: cleanName,
+      nick: clampStr(raw?.nick, LIMITS.NICK),
+      address: clampStr(raw?.address, LIMITS.ADDRESS),
+      phone: cleanPhone,
+      avatarColor: validColor,
+      garmentCategory: sanitizeGarmentCategory(raw?.garmentCategory),
+      measurements: sanitizeMeasurements(raw?.measurements || {}),
+      extraMeasurements: sanitizeExtraMeasurements(raw?.extraMeasurements),
+      styleFlags: sanitizeStyleFlags(raw?.styleFlags || {}),
+      styleOptions: sanitizeStyleOptions(raw?.styleOptions || {}),
+      extraStyleOptions: sanitizeExtraStyleOptions(raw?.extraStyleOptions),
+      extraInfo: clampStr(raw?.extraInfo, LIMITS.EXTRA_INFO),
+      createdAtMs: now,
+      updatedAtMs: now,
     });
 
     nextCustSeq += 1;
     importedCustomers += 1;
   }
 
-  for (let i = 0; i < customerOps.length; i += 350) {
-    const chunk = customerOps.slice(i, i + 350);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.set(doc(db, 'users', uid, 'customers', op.id), op.payload);
-    }
-    try {
-      await awaitMutation(batch.commit());
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/customers`);
-    }
-  }
-
-  if (importedCustomers > 0) {
-    try {
-      await awaitMutation(
-        updateDoc(doc(db, 'users', uid), {
-          nextCustomerSeq: nextCustSeq,
-          lastBackupAt: new Date().toISOString().slice(0, 64),
-          updatedAt: serverTimestamp(),
-        }),
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-    }
-  }
-
-  // Import orders linked to mapped/existing customers
   const existingOrderKeys = new Set<string>(
     existingOrders.map(
       (o) =>
@@ -987,7 +1275,7 @@ export async function importBackupData(
   );
   let nextOrdSeq = Math.max(1, Number(profile.nextOrderSeq) || 1);
   let importedOrders = 0;
-  const orderOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const addedOrders: SerializedOrder[] = [];
 
   if (Array.isArray(parsed.orders)) {
     for (const raw of parsed.orders) {
@@ -1012,65 +1300,35 @@ export async function importBackupData(
       if (existingOrderKeys.has(orderKey)) continue;
       existingOrderKeys.add(orderKey);
 
-      orderOps.push({
+      addedOrders.push({
         id: makeDocId('ord'),
-        payload: {
-          ownerId: uid,
-          orderNumber: nextOrdSeq,
-          customerId: mappedCustomerId,
-          customerName: cleanName,
-          customerPhone: clampStr(raw?.customerPhone, LIMITS.PHONE),
-          garmentType,
-          suitCount: suits,
-          totalAmount: total,
-          advancePaid: advance,
-          status,
-          deliveryDate,
-          notes: clampStr(raw?.notes, LIMITS.ORDER_NOTES),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
+        ownerId: uid,
+        orderNumber: nextOrdSeq,
+        customerId: mappedCustomerId,
+        customerName: cleanName,
+        customerPhone: clampStr(raw?.customerPhone, LIMITS.PHONE),
+        garmentType,
+        suitCount: suits,
+        totalAmount: total,
+        advancePaid: advance,
+        status,
+        deliveryDate,
+        notes: clampStr(raw?.notes, LIMITS.ORDER_NOTES),
+        createdAtMs: now,
+        updatedAtMs: now,
       });
       nextOrdSeq += 1;
       importedOrders += 1;
     }
   }
 
-  for (let i = 0; i < orderOps.length; i += 350) {
-    const chunk = orderOps.slice(i, i + 350);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.set(doc(db, 'users', uid, 'orders', op.id), op.payload);
-    }
-    try {
-      await awaitMutation(batch.commit());
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/orders`);
-    }
-  }
-
-  if (importedOrders > 0) {
-    try {
-      await awaitMutation(
-        updateDoc(doc(db, 'users', uid), {
-          nextOrderSeq: nextOrdSeq,
-          lastBackupAt: new Date().toISOString().slice(0, 64),
-          updatedAt: serverTimestamp(),
-        }),
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
-    }
-  }
-
-  // Import daily schedule entries if included
   const existingDailyKeys = new Set<string>(
     existingDaily.map(
       (d) => `${d.date}|${d.customerName.trim().toLowerCase()}|${d.suitCount}`,
     ),
   );
   let importedDaily = 0;
-  const dailyOps: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const addedDaily: SerializedDailyEntry[] = [];
 
   if (Array.isArray(parsed.dailyEntries)) {
     for (const raw of parsed.dailyEntries) {
@@ -1083,37 +1341,28 @@ export async function importBackupData(
       if (existingDailyKeys.has(dKey)) continue;
       existingDailyKeys.add(dKey);
 
-      dailyOps.push({
+      addedDaily.push({
         id: makeDocId('sch'),
-        payload: {
-          ownerId: uid,
-          date: dateStr,
-          customerName: cleanName,
-          suitCount: suits,
-          completed: Boolean(raw?.completed),
-          notes: clampStr(raw?.notes, LIMITS.SCHEDULE_NOTES),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
+        ownerId: uid,
+        date: dateStr,
+        customerName: cleanName,
+        suitCount: suits,
+        completed: Boolean(raw?.completed),
+        notes: clampStr(raw?.notes, LIMITS.SCHEDULE_NOTES),
+        createdAtMs: now + importedDaily,
+        updatedAtMs: now + importedDaily,
       });
       importedDaily += 1;
     }
   }
 
-  for (let i = 0; i < dailyOps.length; i += 350) {
-    const chunk = dailyOps.slice(i, i + 350);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.set(doc(db, 'users', uid, 'dailySchedule', op.id), op.payload);
-    }
-    try {
-      await awaitMutation(batch.commit());
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/dailySchedule`);
-    }
-  }
+  let updatedProfile = {
+    ...vault.profile,
+    nextCustomerSeq: nextCustSeq,
+    nextOrderSeq: nextOrdSeq,
+    updatedAtMs: now,
+  };
 
-  // Restore shop profile details if current profile is still on defaults
   if (
     parsed.shopProfile &&
     (!profile.shopSubName && !profile.shopAddress && !profile.phone)
@@ -1126,14 +1375,25 @@ export async function importBackupData(
       importedSubName ||
       (importedShopName && importedShopName !== 'Expert Tailor NoteBook' ? importedShopName : '');
     if (resolvedSubName || importedAddress || importedPhone) {
-      await updateUserProfileInfo(uid, {
-        displayName: clampStr(parsed.shopProfile.displayName, LIMITS.DISPLAY_NAME) || profile.displayName,
+      updatedProfile = {
+        ...updatedProfile,
+        displayName:
+          clampStr(parsed.shopProfile.displayName, LIMITS.DISPLAY_NAME) ||
+          updatedProfile.displayName,
         shopSubName: resolvedSubName,
         shopAddress: importedAddress,
         phone: importedPhone,
-      });
+      };
     }
   }
+
+  await commitVault({
+    ...vault,
+    profile: updatedProfile,
+    customers: [...addedCustomers, ...vault.customers],
+    orders: [...addedOrders, ...vault.orders],
+    dailySchedule: [...vault.dailySchedule, ...addedDaily],
+  });
 
   return {
     importedCustomers,
@@ -1142,4 +1402,3 @@ export async function importBackupData(
     skippedCustomers,
   };
 }
-

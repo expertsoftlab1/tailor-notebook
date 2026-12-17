@@ -21,7 +21,7 @@ interface HomeViewProps {
   onNewOrder: () => void;
   onOpenCustomers: () => void;
   onOpenOrders: () => void;
-  onSyncBackup: () => Promise<void>;
+  onSyncBackup: () => Promise<boolean | void>;
   onSelectOrder: (order: Order) => void;
 }
 
