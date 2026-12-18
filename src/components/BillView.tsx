@@ -27,7 +27,6 @@ export interface BillCustomerRow {
   customerId: string;
   serialNumber: string;
   customerName: string;
-  customerPhone: string;
   description: string;
   suitCount: number;
   ratePerSuit: number;
@@ -37,6 +36,8 @@ export interface BillCustomerRow {
 interface BillDraftState {
   billNumber: string;
   billDate: string;
+  billToName: string;
+  billToPhone: string;
   notes: string;
   rows: BillCustomerRow[];
 }
@@ -61,7 +62,6 @@ function createEmptyRow(): BillCustomerRow {
     customerId: '',
     serialNumber: '',
     customerName: '',
-    customerPhone: '',
     description: '',
     suitCount: 1,
     ratePerSuit: 0,
@@ -89,6 +89,8 @@ function createInitialDraft(): BillDraftState {
   return {
     billNumber: defaultBillNumber(),
     billDate: todayIsoDate(),
+    billToName: '',
+    billToPhone: '',
     notes: '',
     rows: [createEmptyRow(), createEmptyRow()],
   };
@@ -161,6 +163,22 @@ function BillParchiReceipt({
             </span>
           </div>
 
+          {/* BILL TO NAME & MOBILE */}
+          {(billParchi.billToName || billParchi.billToPhone) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1.5 border-b border-slate-300 text-[11px]">
+              <span className="font-semibold text-slate-900">
+                بنام:{' '}
+                <span className="font-bold">{billParchi.billToName || '-'}</span>
+              </span>
+              <span className="font-semibold text-slate-900">
+                موبائل:{' '}
+                <span className="font-mono font-bold tabular-nums">
+                  {billParchi.billToPhone || '-'}
+                </span>
+              </span>
+            </div>
+          )}
+
           {/* STYLISH COMBINED CUSTOMERS TABLE */}
           <div className="border-[1.5px] border-slate-950 rounded-xl overflow-hidden">
             <table className="w-full text-[10.5px] border-collapse">
@@ -191,9 +209,9 @@ function BillParchiReceipt({
                           </span>
                         ) : null}
                       </div>
-                      {(row.description || row.customerPhone) && (
+                      {row.description && (
                         <div className="text-[9.5px] text-slate-600 leading-tight mt-0.5">
-                          {[row.description, row.customerPhone].filter(Boolean).join(' · ')}
+                          {row.description}
                         </div>
                       )}
                     </td>
@@ -296,6 +314,8 @@ export function BillView({
           return {
             billNumber: parsed.billNumber || defaultBillNumber(),
             billDate: parsed.billDate || todayIsoDate(),
+            billToName: parsed.billToName || '',
+            billToPhone: parsed.billToPhone || '',
             notes: parsed.notes || '',
             rows: parsed.rows.map((r) => {
               const legacyRow = r as Partial<BillCustomerRow> & { amount?: number };
@@ -312,7 +332,6 @@ export function BillView({
                 customerId: legacyRow.customerId || '',
                 serialNumber: legacyRow.serialNumber || '',
                 customerName: legacyRow.customerName || '',
-                customerPhone: legacyRow.customerPhone || '',
                 description: legacyRow.description || '',
                 suitCount,
                 ratePerSuit,
@@ -330,7 +349,7 @@ export function BillView({
 
   const [activeTab, setActiveTab] = useState<BillTab>('entry');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
-  const [pickerRowId, setPickerRowId] = useState<string | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<string | null>(null);
   const [customerSearch, setCustomerSearch] = useState('');
   const [busyAction, setBusyAction] = useState<'wa' | 'png' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -379,7 +398,19 @@ export function BillView({
   };
 
   const selectSavedCustomer = (customer: Customer) => {
-    if (!pickerRowId) return;
+    if (!pickerTarget) return;
+
+    if (pickerTarget === 'bill_to') {
+      setDraft((prev) => ({
+        ...prev,
+        billToName: customer.name,
+        billToPhone: customer.phone || prev.billToPhone,
+      }));
+      setPickerTarget(null);
+      setCustomerSearch('');
+      return;
+    }
+
     const customerOrders = orders.filter((o) => o.customerId === customer.id);
     const activeOrder =
       customerOrders.find((o) => o.status !== 'delivered') || customerOrders[0] || null;
@@ -389,17 +420,16 @@ export function BillView({
       ? computeRateFromOrder(activeOrder.totalAmount, suits)
       : 0;
 
-    updateRow(pickerRowId, {
+    updateRow(pickerTarget, {
       customerId: customer.id,
       serialNumber: customer.serialNumber || String(customer.customerNumber || ''),
       customerName: customer.name,
-      customerPhone: customer.phone || '',
       description: activeOrder ? activeOrder.garmentType : '',
       suitCount: suits,
       ratePerSuit: rate,
       advance: activeOrder ? Math.max(0, Number(activeOrder.advancePaid) || 0) : 0,
     });
-    setPickerRowId(null);
+    setPickerTarget(null);
     setCustomerSearch('');
   };
 
@@ -454,10 +484,20 @@ export function BillView({
         profile,
         draft.billNumber,
         draft.billDate,
+        draft.billToName,
+        draft.billToPhone,
         draft.notes,
         draft.rows,
       ),
-    [profile, draft.billNumber, draft.billDate, draft.notes, draft.rows],
+    [
+      profile,
+      draft.billNumber,
+      draft.billDate,
+      draft.billToName,
+      draft.billToPhone,
+      draft.notes,
+      draft.rows,
+    ],
   );
 
   const handleTriggerSystemPrint = () => {
@@ -610,6 +650,7 @@ export function BillView({
                 </div>
               </div>
 
+              {/* Row 1: Bill No & Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -631,6 +672,49 @@ export function BillView({
                     type="date"
                     value={draft.billDate}
                     onChange={(e) => setDraft((prev) => ({ ...prev, billDate: e.target.value }))}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Bill To (Name) & Mobile Number */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      {t.bill.billToName}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomerSearch('');
+                        setPickerTarget('bill_to');
+                      }}
+                      className="text-[11px] font-semibold text-[#2E3A78] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <UserCheck className="w-3 h-3" />
+                      <span>{t.bill.pickCustomer}</span>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={draft.billToName}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, billToName: e.target.value }))}
+                    placeholder={t.bill.billToNamePlaceholder}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    {t.bill.billToPhone}
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={32}
+                    value={draft.billToPhone}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, billToPhone: e.target.value }))}
+                    placeholder={t.bill.billToPhonePlaceholder}
                     className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
                   />
                 </div>
@@ -669,7 +753,7 @@ export function BillView({
                         type="button"
                         onClick={() => {
                           setCustomerSearch('');
-                          setPickerRowId(row.rowId);
+                          setPickerTarget(row.rowId);
                         }}
                         className="min-h-[40px] px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2E3A78] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                       >
@@ -734,33 +818,17 @@ export function BillView({
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        {t.bill.customerPhone}
+                        {t.bill.description}
                       </label>
                       <input
-                        type="tel"
-                        maxLength={32}
-                        value={row.customerPhone}
-                        onChange={(e) =>
-                          updateRow(row.rowId, { customerPhone: e.target.value })
-                        }
-                        placeholder="+923..."
-                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                        type="text"
+                        maxLength={120}
+                        value={row.description}
+                        onChange={(e) => updateRow(row.rowId, { description: e.target.value })}
+                        placeholder={t.bill.descriptionPlaceholder}
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
                       />
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      {t.bill.description}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={120}
-                      value={row.description}
-                      onChange={(e) => updateRow(row.rowId, { description: e.target.value })}
-                      placeholder={t.bill.descriptionPlaceholder}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
-                    />
                   </div>
 
                   {/* Suits + Silai / Suit + Advance */}
@@ -880,6 +948,11 @@ export function BillView({
               <p className="text-xs text-slate-500 tabular-nums mt-0.5">
                 {draft.billNumber} · {draft.billDate}
               </p>
+              {(draft.billToName.trim() || draft.billToPhone.trim()) && (
+                <p className="text-xs font-semibold text-slate-800 mt-1 truncate tabular-nums">
+                  {[draft.billToName.trim(), draft.billToPhone.trim()].filter(Boolean).join(' · ')}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2.5">
@@ -1021,10 +1094,10 @@ export function BillView({
       )}
 
       {/* Saved Customer Picker Modal */}
-      {pickerRowId && (
+      {pickerTarget && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print"
-          onClick={() => setPickerRowId(null)}
+          onClick={() => setPickerTarget(null)}
         >
           <div
             className="bg-white w-full max-w-md rounded-3xl shadow-xl p-5 space-y-4 max-h-[80vh] flex flex-col"
@@ -1034,7 +1107,7 @@ export function BillView({
               <h3 className="text-base font-bold text-slate-900">{t.bill.pickCustomer}</h3>
               <button
                 type="button"
-                onClick={() => setPickerRowId(null)}
+                onClick={() => setPickerTarget(null)}
                 className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
               >
                 <X className="w-5 h-5" />

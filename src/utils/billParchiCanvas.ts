@@ -2,7 +2,6 @@ import { UserProfile } from '../types';
 
 export interface BillParchiRow {
   customerName: string;
-  customerPhone: string;
   serialNumber: string;
   description: string;
   suitCount: number;
@@ -19,6 +18,8 @@ export interface BillParchiData {
   tailorContact: string;
   billNumber: string;
   billDate: string;
+  billToName: string;
+  billToPhone: string;
   notes: string;
   rows: BillParchiRow[];
   totalSuits: number;
@@ -31,10 +32,11 @@ export function buildBillParchiData(
   profile: UserProfile,
   billNumber: string,
   billDate: string,
+  billToName: string,
+  billToPhone: string,
   notes: string,
   rawRows: {
     customerName: string;
-    customerPhone: string;
     serialNumber: string;
     description: string;
     suitCount: number;
@@ -66,7 +68,6 @@ export function buildBillParchiData(
       const balance = Math.max(0, rowTotal - advance);
       return {
         customerName: r.customerName.trim() || `کسٹمر ${idx + 1}`,
-        customerPhone: r.customerPhone.trim(),
         serialNumber: r.serialNumber.trim(),
         description: r.description.trim(),
         suitCount,
@@ -83,7 +84,6 @@ export function buildBillParchiData(
       : [
           {
             customerName: 'کسٹمر 1',
-            customerPhone: '',
             serialNumber: '',
             description: '',
             suitCount: 0,
@@ -106,6 +106,8 @@ export function buildBillParchiData(
     tailorContact: tailorLine,
     billNumber: billNumber.trim() || 'BILL-01',
     billDate: billDate.trim() || new Date().toISOString().slice(0, 10),
+    billToName: billToName.trim(),
+    billToPhone: billToPhone.trim(),
     notes: notes.trim(),
     rows: safeRows,
     totalSuits,
@@ -148,8 +150,9 @@ export async function renderBillParchiPngBlob(data: BillParchiData): Promise<Blo
   const width = 900;
   const pad = 28;
   const innerW = width - pad * 2;
+  const hasBillTo = Boolean(data.billToName || data.billToPhone);
   const rowH = 84;
-  const headerBlockH = 278;
+  const headerBlockH = hasBillTo ? 324 : 278;
   const tableHeaderH = 48;
   const tableBodyH = data.rows.length * rowH;
 
@@ -273,10 +276,33 @@ export async function renderBillParchiPngBlob(data: BillParchiData): Promise<Blo
   ctx.font = '700 17px "JetBrains Mono", "Noto Sans Arabic", monospace';
   ctx.fillText(data.billDate, fX + 34, billMetaY + 29);
 
+  // Bill To Name & Mobile Bar (when filled)
+  let tableY = billMetaY + 62;
+  if (hasBillTo) {
+    const billToY = billMetaY + 56;
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '700 18px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`بنام: ${data.billToName || '-'}`, fX + innerW - 28, billToY + 24);
+    ctx.textAlign = 'left';
+    ctx.font = '700 17px "JetBrains Mono", "Noto Sans Arabic", monospace';
+    ctx.fillText(
+      `موبائل: ${data.billToPhone || '-'}`,
+      fX + 28,
+      billToY + 24,
+    );
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(fX + 22, billToY + 38);
+    ctx.lineTo(fX + innerW - 22, billToY + 38);
+    ctx.stroke();
+    tableY = billToY + 50;
+  }
+
   // Table Container
   const tableX = fX + 18;
   const tableW = innerW - 36;
-  const tableY = billMetaY + 62;
 
   // RTL Columns from Right to Left:
   // [نمبر: 54] [کسٹمر و تفصیل: 334] [سوٹ: 86] [فی سوٹ: 150] [کل رقم: 184] = 808px
@@ -341,9 +367,8 @@ export async function renderBillParchiPngBlob(data: BillParchiData): Promise<Blo
 
     ctx.fillStyle = '#475569';
     ctx.font = '500 15px "Noto Sans Arabic", "Plus Jakarta Sans", sans-serif';
-    const subParts = [row.description, row.customerPhone].filter(Boolean).join(' · ');
-    if (subParts) {
-      ctx.fillText(subParts.slice(0, 36), xCust + wCust - 12, ry + 62);
+    if (row.description) {
+      ctx.fillText(row.description.slice(0, 36), xCust + wCust - 12, ry + 62);
     }
 
     // Suit count
@@ -514,8 +539,8 @@ export async function sendBillParchiViaWhatsApp(
     }
   }
 
-  const firstPhone = data.rows.find((r) => r.customerPhone)?.customerPhone || '';
-  const digits = buildWhatsAppDigits(firstPhone);
+  const digits = buildWhatsAppDigits(data.billToPhone);
+  const billToLine = data.billToName ? `بنام: ${data.billToName}\n` : '';
   const customerListText = data.rows
     .map(
       (r, i) =>
@@ -523,7 +548,7 @@ export async function sendBillParchiViaWhatsApp(
     )
     .join('\n');
   const summaryText = encodeURIComponent(
-    `*${data.shopName || data.appBrand}*\nBill #${data.billNumber} (${data.billDate})\n${customerListText}\nکل بل: ${data.grandTotal} | ایڈوانس: ${data.totalAdvance} | بقایا: ${data.netBalance}`,
+    `*${data.shopName || data.appBrand}*\nBill #${data.billNumber} (${data.billDate})\n${billToLine}${customerListText}\nکل بل: ${data.grandTotal} | ایڈوانس: ${data.totalAdvance} | بقایا: ${data.netBalance}`,
   );
   const waHref = digits
     ? `https://wa.me/${digits}?text=${summaryText}`

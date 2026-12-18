@@ -277,6 +277,10 @@ export interface Translations {
     backToSettings: string;
     billNumber: string;
     billDate: string;
+    billToName: string;
+    billToNamePlaceholder: string;
+    billToPhone: string;
+    billToPhonePlaceholder: string;
     customerRow: string;
     pickCustomer: string;
     searchCustomer: string;
@@ -676,6 +680,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       backToSettings: 'Settings',
       billNumber: 'Bill No.',
       billDate: 'Date',
+      billToName: 'Bill To (Name)',
+      billToNamePlaceholder: 'Name on bill',
+      billToPhone: 'Mobile Number',
+      billToPhonePlaceholder: '+923...',
       customerRow: 'Customer',
       pickCustomer: 'Select Saved Customer',
       searchCustomer: 'Search name, serial or phone...',
@@ -1074,6 +1082,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       backToSettings: 'سیٹنگز',
       billNumber: 'بل نمبر',
       billDate: 'تاریخ',
+      billToName: 'بل بنام (نام)',
+      billToNamePlaceholder: 'جس کے نام پر بل بنانا ہے',
+      billToPhone: 'موبائل نمبر',
+      billToPhonePlaceholder: '+923...',
       customerRow: 'گاہک',
       pickCustomer: 'محفوظ گاہک منتخب کریں',
       searchCustomer: 'نام، سیریل یا فون نمبر تلاش کریں...',
