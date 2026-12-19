@@ -269,6 +269,12 @@ export interface Translations {
     refreshOffline: string;
     bill: string;
     billDesc: string;
+    contactUs: string;
+    contactTeamTitle: string;
+    contactTeamSubtitle: string;
+    whatsappLabel: string;
+    emailLabel: string;
+    callLabel: string;
     logout: string;
   };
   bill: {
@@ -672,6 +678,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshOffline: 'Connect to internet to check updates',
       bill: 'Bill',
       billDesc: 'Combine 2 or more customers into a single bill',
+      contactUs: 'Contact Us',
+      contactTeamTitle: 'Contact Our Support Team',
+      contactTeamSubtitle: 'If you have any question. Please feel free to contact us.',
+      whatsappLabel: 'WhatsApp',
+      emailLabel: 'Email',
+      callLabel: 'Call',
       logout: 'Logout',
     },
     bill: {
@@ -1074,6 +1086,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshOffline: 'نئی اپڈیٹ کے لیے انٹرنیٹ آن کریں',
       bill: 'بل (Bill)',
       billDesc: '2 یا زیادہ گاہکوں کا ایک ہی صفحے پر مشترکہ بل بنائیں',
+      contactUs: 'ہم سے رابطہ کریں',
+      contactTeamTitle: 'ہماری سپورٹ ٹیم سے رابطہ کریں',
+      contactTeamSubtitle: 'اگر آپ کا کوئی سوال ہو تو بلا جھجھک ہم سے رابطہ کریں۔',
+      whatsappLabel: 'واٹس ایپ',
+      emailLabel: 'ای میل',
+      callLabel: 'کال',
       logout: 'لاگ آؤٹ',
     },
     bill: {

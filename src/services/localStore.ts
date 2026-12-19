@@ -51,6 +51,7 @@ export interface LocalVaultState {
   dailySchedule: SerializedDailyEntry[];
   deleted: DeletedTombstones;
   migratedFromFirestore: boolean;
+  firestoreSyncVersion?: number;
   lastDriveSyncAt: string;
 }
 

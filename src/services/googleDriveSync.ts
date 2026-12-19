@@ -232,6 +232,8 @@ export function mergeVaults(
     shopSubName: newerProfile.shopSubName || localProf.shopSubName || remoteProf.shopSubName || '',
     shopAddress: newerProfile.shopAddress || localProf.shopAddress || remoteProf.shopAddress || '',
     phone: newerProfile.phone || localProf.phone || remoteProf.phone || '',
+    lastBackupAt:
+      newerProfile.lastBackupAt || localProf.lastBackupAt || remoteProf?.lastBackupAt || '',
     nextCustomerSeq: Math.max(
       1,
       localProf.nextCustomerSeq || 1,
@@ -261,6 +263,10 @@ export function mergeVaults(
     deleted: mergedDeleted,
     migratedFromFirestore:
       localVault.migratedFromFirestore || remoteVault.migratedFromFirestore,
+    firestoreSyncVersion: Math.max(
+      localVault.firestoreSyncVersion || 0,
+      remoteVault.firestoreSyncVersion || 0,
+    ),
     lastDriveSyncAt:
       localVault.lastDriveSyncAt || remoteVault.lastDriveSyncAt || '',
   };

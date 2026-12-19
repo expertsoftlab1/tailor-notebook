@@ -2,9 +2,8 @@ import { GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import {
   collection,
   doc,
-  getDoc,
-  getDocs,
-  limit,
+  getDocFromServer,
+  getDocsFromServer,
   query,
   where,
 } from 'firebase/firestore';
@@ -199,6 +198,7 @@ function createEmptyVault(user: User): LocalVaultState {
       dailySchedule: {},
     },
     migratedFromFirestore: false,
+    firestoreSyncVersion: 0,
     lastDriveSyncAt: '',
   };
 }
@@ -356,8 +356,15 @@ function normalizeLegacyDailyEntry(
   };
 }
 
-async function migrateLegacyFirestoreOnce(user: User, currentVault: LocalVaultState): Promise<LocalVaultState> {
-  if (currentVault.migratedFromFirestore) {
+const CURRENT_FIRESTORE_SYNC_VERSION = 2;
+
+async function migrateLegacyFirestoreFromServer(
+  user: User,
+  currentVault: LocalVaultState,
+  forcePull = false,
+): Promise<LocalVaultState> {
+  const alreadySyncedVersion = (currentVault.firestoreSyncVersion || 0) >= CURRENT_FIRESTORE_SYNC_VERSION;
+  if (!forcePull && currentVault.migratedFromFirestore && alreadySyncedVersion) {
     return currentVault;
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -365,36 +372,34 @@ async function migrateLegacyFirestoreOnce(user: User, currentVault: LocalVaultSt
   }
 
   try {
-    const userSnap = await getDoc(doc(db, 'users', user.uid));
+    const userSnap = await getDocFromServer(doc(db, 'users', user.uid));
     if (!userSnap.exists()) {
       const marked: LocalVaultState = {
         ...currentVault,
         migratedFromFirestore: true,
+        firestoreSyncVersion: CURRENT_FIRESTORE_SYNC_VERSION,
       };
       await commitVault(marked);
       return marked;
     }
 
     const [custSnap, ordSnap, dailySnap] = await Promise.all([
-      getDocs(
+      getDocsFromServer(
         query(
           collection(db, 'users', user.uid, 'customers'),
           where('ownerId', '==', user.uid),
-          limit(500),
         ),
       ),
-      getDocs(
+      getDocsFromServer(
         query(
           collection(db, 'users', user.uid, 'orders'),
           where('ownerId', '==', user.uid),
-          limit(200),
         ),
       ),
-      getDocs(
+      getDocsFromServer(
         query(
           collection(db, 'users', user.uid, 'dailySchedule'),
           where('ownerId', '==', user.uid),
-          limit(500),
         ),
       ),
     ]);
@@ -423,15 +428,17 @@ async function migrateLegacyFirestoreOnce(user: User, currentVault: LocalVaultSt
       dailySchedule: legacyDaily,
       deleted: { customers: {}, orders: {}, dailySchedule: {} },
       migratedFromFirestore: true,
+      firestoreSyncVersion: CURRENT_FIRESTORE_SYNC_VERSION,
       lastDriveSyncAt: '',
     };
 
     const merged = mergeVaults(currentVault, legacyVault);
     merged.migratedFromFirestore = true;
+    merged.firestoreSyncVersion = CURRENT_FIRESTORE_SYNC_VERSION;
     await commitVault(merged);
     return merged;
   } catch {
-    // Keep migratedFromFirestore false if network/transient read failed so next online check retries
+    // Keep previous flags intact if network/server read failed so next sync/online retries
     return currentVault;
   }
 }
@@ -525,9 +532,8 @@ export async function syncUserToGoogleDrive(
   }
 
   let vault = (await getVault(user.uid)) || createEmptyVault(user);
-  if (!vault.migratedFromFirestore) {
-    vault = await migrateLegacyFirestoreOnce(user, vault);
-  }
+  // Always pull & merge any newer records written by older APK/devices in Firestore when manually syncing
+  vault = await migrateLegacyFirestoreFromServer(user, vault, true);
 
   let token = getDriveAccessToken();
   if (!token) {
@@ -622,7 +628,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     await commitVault(vault);
   }
 
-  vault = await migrateLegacyFirestoreOnce(user, vault);
+  vault = await migrateLegacyFirestoreFromServer(user, vault, false);
   void syncNonDestructiveOnAuth(user.uid);
 
   return hydrateProfile(vault.profile);

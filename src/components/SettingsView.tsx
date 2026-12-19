@@ -8,6 +8,8 @@ import {
   FileText,
   Languages,
   LogOut,
+  Mail,
+  Phone,
   Receipt,
   RefreshCw,
   Ruler,
@@ -542,6 +544,93 @@ export function SettingsView({
           <FileText className="w-5 h-5 text-[#2E3A78]" />
           <span className="text-sm font-medium text-slate-800">{t.settings.terms}</span>
         </button>
+      </section>
+
+      {/* Contact Us Panel */}
+      <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+        <h3 className="text-xl font-semibold text-slate-800">
+          {t.settings.contactUs}
+        </h3>
+
+        <div className="mt-4 space-y-2.5">
+          <a
+            href="tel:+923367214805"
+            className="flex items-center gap-3 text-sm font-medium text-slate-700 hover:text-[#2E3A78] transition-colors"
+          >
+            <Phone className="w-4 h-4 text-[#2E3A78] shrink-0" />
+            <span dir="ltr" className="tabular-nums">03367214805</span>
+          </a>
+          <a
+            href="mailto:expertsoftlab1@gmail.com"
+            className="flex items-center gap-3 text-sm font-medium text-slate-700 hover:text-[#2E3A78] transition-colors min-w-0"
+          >
+            <Mail className="w-4 h-4 text-[#2E3A78] shrink-0" />
+            <span dir="ltr" className="truncate">expertsoftlab1@gmail.com</span>
+          </a>
+        </div>
+
+        <hr className="my-5 border-slate-200/80" />
+
+        <div className="space-y-1.5">
+          <h4 className="text-lg font-semibold text-slate-900">
+            {t.settings.contactTeamTitle}
+          </h4>
+          <p className="text-sm text-slate-500 leading-relaxed">
+            {t.settings.contactTeamSubtitle}
+          </p>
+        </div>
+
+        <div className="mt-6 flex items-center justify-center gap-7 sm:gap-10">
+          <a
+            href="https://wa.me/923367214805"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex flex-col items-center gap-2 group"
+          >
+            <span className="w-14 h-14 rounded-full bg-[#2E3A78] group-hover:bg-[#232d5e] text-white flex items-center justify-center shadow-xs transition-transform active:scale-95">
+              <svg
+                className="w-6 h-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                <path d="M9.5 9.2c.2-.3.5-.3.7-.3h.4c.1 0 .3 0 .4.3l.6 1.3c.1.2 0 .4-.1.5l-.4.5c-.1.1-.2.2 0 .4.3.5.7 1 1.2 1.4.4.3.9.6 1.3.7.2.1.3 0 .5-.1l.4-.5c.2-.2.3-.2.5-.1l1.2.6c.2.1.3.2.3.4 0 .4-.2 1-.6 1.3-.4.3-1 .5-1.6.4-.8-.1-1.9-.5-3-1.4-1.2-1-2.1-2.3-2.4-3.3-.2-.7-.1-1.4.3-2l.3-.4z" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span className="text-xs font-medium text-slate-700">
+              {t.settings.whatsappLabel}
+            </span>
+          </a>
+
+          <a
+            href="mailto:expertsoftlab1@gmail.com"
+            className="flex flex-col items-center gap-2 group"
+          >
+            <span className="w-14 h-14 rounded-full bg-[#2E3A78] group-hover:bg-[#232d5e] text-white flex items-center justify-center shadow-xs transition-transform active:scale-95">
+              <Mail className="w-5 h-5" />
+            </span>
+            <span className="text-xs font-medium text-slate-700">
+              {t.settings.emailLabel}
+            </span>
+          </a>
+
+          <a
+            href="tel:+923367214805"
+            className="flex flex-col items-center gap-2 group"
+          >
+            <span className="w-14 h-14 rounded-full bg-[#2E3A78] group-hover:bg-[#232d5e] text-white flex items-center justify-center shadow-xs transition-transform active:scale-95">
+              <Phone className="w-5 h-5" />
+            </span>
+            <span className="text-xs font-medium text-slate-700">
+              {t.settings.callLabel}
+            </span>
+          </a>
+        </div>
       </section>
 
       {/* Logout Button */}
