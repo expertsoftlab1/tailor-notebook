@@ -142,7 +142,7 @@ export function planSuitAllocations(params: {
   startDate?: string;
 }): AllocationSegment[] {
   const limit = Math.max(1, Math.min(50, Math.floor(params.dailyLimit || 4)));
-  let remaining = Math.max(1, Math.min(50, Math.floor(params.suitCount || 1)));
+  let remaining = Math.max(1, Math.min(100, Math.floor(params.suitCount || 1)));
   const start =
     params.startDate && isValidDateStr(params.startDate)
       ? params.startDate

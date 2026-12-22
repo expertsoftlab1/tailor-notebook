@@ -201,6 +201,10 @@ export interface Translations {
     emptyDesc: string;
     shareReceipt: string;
     deliveredLocked: string;
+    autoAddDaily: string;
+    bookedUntilLabel: string;
+    noBookedWork: string;
+    useAutoDate: string;
     statuses: Record<OrderStatus, string>;
   };
   daily: {
@@ -606,6 +610,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       emptyDesc: 'Book a stitching order for any customer to track progress, delivery dates, and balances.',
       shareReceipt: 'Share Receipt',
       deliveredLocked: 'Delivered orders are finalized and locked.',
+      autoAddDaily: 'Auto-add to Daily Register',
+      bookedUntilLabel: 'Daily Register booked until',
+      noBookedWork: 'Open today (no pending work)',
+      useAutoDate: 'Use auto date',
       statuses: {
         pending: 'Pending',
         stitching: 'Stitching',
@@ -1015,6 +1023,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       emptyDesc: 'کسی بھی گاہک کے لیے نیا آرڈر درج کریں تاکہ سلائی اور ادائیگی کا ریکارڈ رہے۔',
       shareReceipt: 'رسید شیئر کریں',
       deliveredLocked: 'مکمل شدہ آرڈر لاک ہو چکے ہیں۔',
+      autoAddDaily: 'روزانہ رجسٹر میں خودکار شامل کریں',
+      bookedUntilLabel: 'روزانہ رجسٹر میں کام اس تاریخ تک ہے',
+      noBookedWork: 'آج خالی ہے (کوئی زیرِ التواء کام نہیں)',
+      useAutoDate: 'خودکار تاریخ لگائیں',
       statuses: {
         pending: 'زیر التواء',
         stitching: 'سلائی جاری',

@@ -646,7 +646,10 @@ function TailorAppShell() {
       {orderModalOpen && (
         <OrderFormModal
           t={t}
+          lang={lang}
           customers={customers}
+          dailyEntries={dailyEntries}
+          dailyLimit={profile.dailySuitLimit ?? 4}
           initialOrder={editingOrder}
           preselectedCustomer={preselectedCustomer}
           onClose={() => {
@@ -654,11 +657,28 @@ function TailorAppShell() {
             setEditingOrder(null);
             setPreselectedCustomer(null);
           }}
-          onSave={async (input) => {
+          onSave={async (input, scheduleSegments) => {
             if (editingOrder) {
               await updateOrder(user.uid, editingOrder.id, input);
             } else {
-              await createOrder(user.uid, profile.nextOrderSeq || 1, input);
+              const orderSeq = profile.nextOrderSeq || 1;
+              await createOrder(user.uid, orderSeq, input);
+              if (scheduleSegments && scheduleSegments.length > 0) {
+                const autoNote = [
+                  `Order #${orderSeq}`,
+                  input.garmentType,
+                  input.notes,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+                  .slice(0, 200);
+                await createDailyScheduleBatch(
+                  user.uid,
+                  scheduleSegments,
+                  input.customerName,
+                  autoNote,
+                );
+              }
             }
           }}
           onCreateCustomerFirst={() => {
