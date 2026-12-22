@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { Translations } from '../i18n';
 import {
@@ -17,6 +17,7 @@ import {
   getScheduleSummary,
   planSuitAllocations,
 } from '../utils/dailySchedule';
+import { DateDisplayInput } from './DateDisplayInput';
 
 interface OrderFormModalProps {
   t: Translations;
@@ -108,7 +109,6 @@ export function OrderFormModal({
   const [notes, setNotes] = useState(initialOrder?.notes || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isEditing && !manualDateEdited) {
@@ -271,32 +271,15 @@ export function OrderFormModal({
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                   {t.orders.deliveryDate}
                 </label>
-                <div
-                  onClick={() => {
-                    try {
-                      dateInputRef.current?.showPicker?.();
-                    } catch {
-                      dateInputRef.current?.focus();
-                    }
+                <DateDisplayInput
+                  value={deliveryDate}
+                  onChange={(next) => {
+                    setDeliveryDate(next);
+                    setManualDateEdited(true);
                   }}
-                  className="relative w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-[#2E3A78]/20 focus-within:border-[#2E3A78] cursor-pointer"
-                >
-                  <span className="tabular-nums truncate">
-                    {deliveryDate ? formatDisplayDate(deliveryDate, lang) : '—'}
-                  </span>
-                  <CalendarDays className="w-4 h-4 text-[#2E3A78] shrink-0" />
-                  <input
-                    ref={dateInputRef}
-                    type="date"
-                    value={deliveryDate}
-                    onChange={(e) => {
-                      setDeliveryDate(e.target.value);
-                      setManualDateEdited(true);
-                    }}
-                    aria-label={t.orders.deliveryDate}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </div>
+                  ariaLabel={t.orders.deliveryDate}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-[#2E3A78]/20 focus-within:border-[#2E3A78]"
+                />
               </div>
             </div>
 
@@ -308,9 +291,16 @@ export function OrderFormModal({
                     <span>{t.orders.bookedUntilLabel}:</span>
                   </div>
                   <span className="font-semibold text-slate-800 text-end">
-                    {scheduleSummary.bookedUntilDate
-                      ? `${getDayName(scheduleSummary.bookedUntilDate, lang)}, ${formatDisplayDate(scheduleSummary.bookedUntilDate, lang)}`
-                      : t.orders.noBookedWork}
+                    {scheduleSummary.bookedUntilDate ? (
+                      <>
+                        {getDayName(scheduleSummary.bookedUntilDate, lang)},{' '}
+                        <span dir="ltr" className="tabular-nums">
+                          {formatDisplayDate(scheduleSummary.bookedUntilDate, lang)}
+                        </span>
+                      </>
+                    ) : (
+                      t.orders.noBookedWork
+                    )}
                   </span>
                 </div>
 
@@ -319,6 +309,7 @@ export function OrderFormModal({
                     {plannedSegments.map((seg) => (
                       <span
                         key={seg.date}
+                        dir="ltr"
                         className="px-2 py-0.5 rounded-md bg-white border border-slate-200/80 text-[11px] font-medium text-slate-700 tabular-nums"
                       >
                         {formatShortDate(seg.date, lang)} ({seg.assignedCount})

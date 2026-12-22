@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import { Customer, Order, UserProfile } from '../types';
+import { formatDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dailySchedule';
 
 interface HomeViewProps {
   t: Translations;
@@ -87,10 +88,7 @@ export function HomeView({
   };
 
   const formattedBackup = profile.lastBackupAt
-    ? new Date(profile.lastBackupAt).toLocaleString([], {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
+    ? formatDateTimeDDMMYYYY(profile.lastBackupAt)
     : t.home.never;
 
   const initials = (profile.displayName || profile.email || 'T')
@@ -301,7 +299,9 @@ export function HomeView({
                     </p>
                     <p className="text-xs text-slate-500 truncate mt-0.5">
                       {order.garmentType} · {order.suitCount} {t.orders.suitCount} ·{' '}
-                      {order.deliveryDate || '—'}
+                      <span dir="ltr" className="tabular-nums">
+                        {order.deliveryDate ? formatDDMMYYYY(order.deliveryDate) : '—'}
+                      </span>
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">

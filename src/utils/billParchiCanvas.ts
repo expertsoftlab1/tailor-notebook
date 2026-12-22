@@ -1,4 +1,5 @@
 import { UserProfile } from '../types';
+import { formatDDMMYYYY, getTodayDateStr } from './dailySchedule';
 
 export interface BillParchiRow {
   customerName: string;
@@ -105,7 +106,7 @@ export function buildBillParchiData(
     shopAddress: resolvedShopAddress,
     tailorContact: tailorLine,
     billNumber: billNumber.trim() || 'BILL-01',
-    billDate: billDate.trim() || new Date().toISOString().slice(0, 10),
+    billDate: formatDDMMYYYY(billDate.trim() || getTodayDateStr()),
     billToName: billToName.trim(),
     billToPhone: billToPhone.trim(),
     notes: notes.trim(),

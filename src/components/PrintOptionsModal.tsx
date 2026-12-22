@@ -15,6 +15,7 @@ import {
   downloadParchiPng,
   sendParchiPngViaWhatsApp,
 } from '../utils/parchiCanvas';
+import { DateDisplayInput } from './DateDisplayInput';
 
 interface PrintOptionsModalProps {
   t: Translations;
@@ -281,11 +282,12 @@ export function PrintOptionsModal({
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                     {t.orders.deliveryDate}
                   </label>
-                  <input
-                    type="date"
+                  <DateDisplayInput
                     value={deliveryDate}
-                    onChange={(e) => setDeliveryDate(e.target.value)}
-                    className="w-full min-h-[36px] px-2.5 rounded-lg border border-slate-300 text-xs font-mono tabular-nums"
+                    onChange={(next) => setDeliveryDate(next)}
+                    ariaLabel={t.orders.deliveryDate}
+                    className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-mono font-medium text-slate-900 focus-within:border-[#2E3A78]"
+                    iconClassName="w-3.5 h-3.5 text-[#2E3A78] shrink-0"
                   />
                 </div>
                 <div>

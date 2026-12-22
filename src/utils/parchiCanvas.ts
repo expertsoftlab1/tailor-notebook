@@ -14,6 +14,7 @@ import {
   PANT_SHIRT_STYLE_GROUPS,
   UserProfile,
 } from '../types';
+import { formatDDMMYYYY, getTodayDateStr } from './dailySchedule';
 
 export interface ParchiOverrides {
   suitCount?: number;
@@ -78,10 +79,10 @@ export function buildParchiData(
   const category: GarmentCategory = customer.garmentCategory || 'gents';
 
   const receivedDate = order?.createdAt?.toDate
-    ? order.createdAt.toDate().toLocaleDateString('en-GB').replace(/\//g, '-')
+    ? formatDDMMYYYY(order.createdAt.toDate())
     : customer.createdAt?.toDate
-      ? customer.createdAt.toDate().toLocaleDateString('en-GB').replace(/\//g, '-')
-      : new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+      ? formatDDMMYYYY(customer.createdAt.toDate())
+      : formatDDMMYYYY(getTodayDateStr());
 
   const suitCount = Math.max(
     1,
@@ -183,7 +184,7 @@ export function buildParchiData(
     tailorContact: tailorLine,
     serial,
     receivedDate,
-    deliveryDate: overrides?.deliveryDate ?? order?.deliveryDate ?? '',
+    deliveryDate: formatDDMMYYYY(overrides?.deliveryDate ?? order?.deliveryDate ?? ''),
     customerName: customer.name,
     customerPhone: customer.phone || '',
     unit: profile.unit,

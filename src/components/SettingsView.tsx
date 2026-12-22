@@ -22,6 +22,7 @@ import {
 import { Translations } from '../i18n';
 import { BackupImportResult } from '../services/tailorService';
 import { refreshAppForUpdates } from '../utils/appRefresh';
+import { formatDateTimeDDMMYYYY } from '../utils/dailySchedule';
 import { BillView } from './BillView';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -352,10 +353,7 @@ export function SettingsView({
                 <span className="text-xs text-slate-500 tabular-nums">
                   {syncMessage ||
                     (profile.lastBackupAt
-                      ? new Date(profile.lastBackupAt).toLocaleString([], {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        })
+                      ? formatDateTimeDDMMYYYY(profile.lastBackupAt)
                       : t.home.never)}
                 </span>
               </div>

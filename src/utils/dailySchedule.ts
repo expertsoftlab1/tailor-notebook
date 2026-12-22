@@ -36,36 +36,6 @@ const EN_DAYS = [
   'Saturday',
 ] as const;
 
-const URDU_MONTHS = [
-  'جنوری',
-  'فروری',
-  'مارچ',
-  'اپریل',
-  'مئی',
-  'جون',
-  'جولائی',
-  'اگست',
-  'ستمبر',
-  'اکتوبر',
-  'نومبر',
-  'دسمبر',
-] as const;
-
-const EN_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
 export function getTodayDateStr(): string {
   const now = new Date();
   return formatDateStr(now);
@@ -105,25 +75,57 @@ export function getDayName(dateStr: string, lang: LanguageCode): string {
   return lang === 'ur' ? URDU_DAYS[idx] : EN_DAYS[idx];
 }
 
-export function formatDisplayDate(dateStr: string, lang: LanguageCode): string {
-  const d = parseDateStr(dateStr);
-  const day = d.getDate();
-  const monthIdx = d.getMonth();
-  const year = d.getFullYear();
-  if (lang === 'ur') {
-    return `${day} ${URDU_MONTHS[monthIdx]} ${year}`;
+export function formatDDMMYYYY(input?: string | Date | null): string {
+  if (!input) return '';
+  if (input instanceof Date) {
+    if (Number.isNaN(input.getTime())) return '';
+    const d = String(input.getDate()).padStart(2, '0');
+    const m = String(input.getMonth() + 1).padStart(2, '0');
+    const y = input.getFullYear();
+    return `${d}/${m}/${y}`;
   }
-  return `${String(day).padStart(2, '0')} ${EN_MONTHS[monthIdx]} ${year}`;
+  const trimmed = String(input).trim();
+  if (!trimmed) return '';
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const dmySlash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (dmySlash) {
+    return `${dmySlash[1].padStart(2, '0')}/${dmySlash[2].padStart(2, '0')}/${dmySlash[3]}`;
+  }
+  const dmyDash = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(trimmed);
+  if (dmyDash) {
+    return `${dmyDash[1].padStart(2, '0')}/${dmyDash[2].padStart(2, '0')}/${dmyDash[3]}`;
+  }
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    const d = String(parsed.getDate()).padStart(2, '0');
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const y = parsed.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  return trimmed;
 }
 
-export function formatShortDate(dateStr: string, lang: LanguageCode): string {
-  const d = parseDateStr(dateStr);
-  const day = d.getDate();
-  const monthIdx = d.getMonth();
-  if (lang === 'ur') {
-    return `${day} ${URDU_MONTHS[monthIdx]}`;
-  }
-  return `${String(day).padStart(2, '0')} ${EN_MONTHS[monthIdx]}`;
+export function formatDateTimeDDMMYYYY(isoStr?: string | null): string {
+  if (!isoStr) return '';
+  const parsed = new Date(isoStr);
+  if (Number.isNaN(parsed.getTime())) return formatDDMMYYYY(isoStr);
+  const datePart = formatDDMMYYYY(parsed);
+  const timePart = parsed.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart}, ${timePart}`;
+}
+
+export function formatDisplayDate(dateStr: string, _lang?: LanguageCode): string {
+  return formatDDMMYYYY(dateStr);
+}
+
+export function formatShortDate(dateStr: string, _lang?: LanguageCode): string {
+  return formatDDMMYYYY(dateStr);
 }
 
 export function getDateLoadMap(entries: DailyScheduleEntry[]): Record<string, number> {

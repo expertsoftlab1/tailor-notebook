@@ -110,6 +110,11 @@ export interface Translations {
     thankYou: string;
     pendingAmount: string;
     amount: string;
+    deliveryDate: string;
+    totalSuits: string;
+    totalPayment: string;
+    advancePayment: string;
+    remainingPayment: string;
   };
   measurements: Record<Exclude<keyof Measurements, 'shirt'>, string>;
   extraMeasurements: Record<
@@ -450,6 +455,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       thankYou: 'Thank You For Order',
       pendingAmount: 'Pending Amount',
       amount: 'Amount',
+      deliveryDate: 'Delivery Date',
+      totalSuits: 'Total Suits',
+      totalPayment: 'Total Payment',
+      advancePayment: 'Advance Payment',
+      remainingPayment: 'Balance Due',
     },
     measurements: {
       qameezLength: 'Qameez Length',
@@ -863,6 +873,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       thankYou: 'آرڈر کا شکریہ',
       pendingAmount: 'بقایا رقم',
       amount: 'رقم',
+      deliveryDate: 'واپسی کی تاریخ',
+      totalSuits: 'کل سوٹ',
+      totalPayment: 'کل ادائیگی',
+      advancePayment: 'ایڈوانس ادائیگی',
+      remainingPayment: 'بقایا ادائیگی',
     },
     measurements: {
       qameezLength: 'قمیض لمبائی',

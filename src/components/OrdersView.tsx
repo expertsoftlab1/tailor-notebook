@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import { Order, OrderStatus } from '../types';
+import { formatDDMMYYYY } from '../utils/dailySchedule';
 
 interface OrdersViewProps {
   t: Translations;
@@ -64,7 +65,7 @@ export function OrdersView({
       `Customer: ${order.customerName}`,
       `Garment: ${order.garmentType} (${order.suitCount} suit${order.suitCount > 1 ? 's' : ''})`,
       `Status: ${t.orders.statuses[order.status]}`,
-      order.deliveryDate ? `Delivery Date: ${order.deliveryDate}` : '',
+      order.deliveryDate ? `Delivery Date: ${formatDDMMYYYY(order.deliveryDate)}` : '',
       `Total: ${order.totalAmount.toLocaleString()} | Advance: ${order.advancePaid.toLocaleString()} | Balance Due: ${balance.toLocaleString()}`,
       order.notes ? `Notes: ${order.notes}` : '',
     ]
@@ -218,9 +219,9 @@ export function OrdersView({
                       {t.orders.statuses[order.status]}
                     </span>
                     {order.deliveryDate && (
-                      <p className="text-xs text-slate-500 flex items-center justify-end gap-1 mt-1 tabular-nums">
+                      <p dir="ltr" className="text-xs text-slate-500 flex items-center justify-end gap-1 mt-1 tabular-nums">
                         <Calendar className="w-3.5 h-3.5" />
-                        {order.deliveryDate}
+                        {formatDDMMYYYY(order.deliveryDate)}
                       </p>
                     )}
                   </div>

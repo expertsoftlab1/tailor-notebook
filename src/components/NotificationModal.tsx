@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Bell, Download, MessageCircle, X } from 'lucide-react';
 import { Translations } from '../i18n';
 import { Customer, Order, UserProfile } from '../types';
+import { formatDDMMYYYY, getTodayDateStr } from '../utils/dailySchedule';
+import { DateDisplayInput } from './DateDisplayInput';
 
 export type NotificationKind =
   | 'newOrder'
@@ -43,18 +45,44 @@ export function NotificationModal({
   initialKind = 'newOrder',
   onClose,
 }: NotificationModalProps) {
+  const customerOrders = useMemo(
+    () => orders.filter((o) => o.customerId === customer.id),
+    [orders, customer.id],
+  );
+
+  const latestOrder = useMemo(
+    () => customerOrders.find((o) => o.status !== 'delivered') || customerOrders[0] || null,
+    [customerOrders],
+  );
+
   const defaultPendingBalance = useMemo(() => {
-    const customerOrders = orders.filter(
-      (o) => o.customerId === customer.id && o.status !== 'delivered',
-    );
-    const totalBalance = customerOrders.reduce(
+    const activeOrders = customerOrders.filter((o) => o.status !== 'delivered');
+    const totalBalance = activeOrders.reduce(
       (sum, o) => sum + Math.max(0, o.totalAmount - o.advancePaid),
       0,
     );
     return totalBalance > 0 ? String(totalBalance) : '';
-  }, [orders, customer.id]);
+  }, [customerOrders]);
 
   const [selectedKind, setSelectedKind] = useState<NotificationKind>(initialKind);
+  const [confirmDeliveryDate, setConfirmDeliveryDate] = useState(
+    latestOrder?.deliveryDate || '',
+  );
+  const [confirmTotalSuits, setConfirmTotalSuits] = useState(
+    latestOrder ? String(latestOrder.suitCount) : '',
+  );
+  const [confirmTotalPayment, setConfirmTotalPayment] = useState(
+    latestOrder ? String(latestOrder.totalAmount) : '',
+  );
+  const [confirmAdvancePayment, setConfirmAdvancePayment] = useState(
+    latestOrder ? String(latestOrder.advancePaid) : '',
+  );
+  const [confirmRemainingPayment, setConfirmRemainingPayment] = useState(
+    latestOrder
+      ? String(Math.max(0, latestOrder.totalAmount - latestOrder.advancePaid))
+      : '',
+  );
+  const [manualRemainingEdited, setManualRemainingEdited] = useState(false);
   const [readyPendingAmount, setReadyPendingAmount] = useState(defaultPendingBalance);
   const [pendingPaymentAmount, setPendingPaymentAmount] = useState(defaultPendingBalance);
 
@@ -67,7 +95,35 @@ export function NotificationModal({
   const tailorName = (profile.displayName || '').trim();
   const shopPhone = profile.phone || '+92 XXX XXXXXXX';
   const shopInitial = (resolvedShopName.trim()[0] || 'E').toUpperCase();
-  const todayStr = new Date().toLocaleDateString('en-GB');
+  const todayStr = formatDDMMYYYY(getTodayDateStr());
+  const formattedConfirmDeliveryDate = formatDDMMYYYY(confirmDeliveryDate);
+  const formatRsValue = (rawVal: string): string => {
+    const raw = rawVal.trim();
+    if (!raw) return '';
+    return /^rs\.?/i.test(raw) ? raw : `Rs. ${raw}`;
+  };
+  const formattedConfirmPayment = formatRsValue(confirmTotalPayment);
+  const formattedConfirmAdvance = formatRsValue(confirmAdvancePayment);
+  const formattedConfirmRemaining = formatRsValue(confirmRemainingPayment);
+
+  const parseAmountNum = (rawVal: string): number | null => {
+    const cleaned = rawVal.replace(/[^\d.]/g, '');
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const syncRemainingIfAuto = (nextTotalStr: string, nextAdvanceStr: string) => {
+    if (manualRemainingEdited) return;
+    const totalNum = parseAmountNum(nextTotalStr);
+    const advNum = parseAmountNum(nextAdvanceStr);
+    if (totalNum === null && advNum === null) {
+      setConfirmRemainingPayment('');
+      return;
+    }
+    const bal = Math.max(0, (totalNum ?? 0) - (advNum ?? 0));
+    setConfirmRemainingPayment(String(bal));
+  };
 
   const getMeta = (kind: NotificationKind): NotificationMeta => {
     switch (kind) {
@@ -124,6 +180,18 @@ export function NotificationModal({
 
   const buildWhatsAppHref = (kind: NotificationKind): string => {
     const meta = getMeta(kind);
+    const extraLines =
+      kind === 'newOrder'
+        ? [
+            formattedConfirmDeliveryDate
+              ? `Delivery Date: ${formattedConfirmDeliveryDate}`
+              : '',
+            confirmTotalSuits.trim() ? `Total Suits: ${confirmTotalSuits.trim()}` : '',
+            formattedConfirmPayment ? `Total Payment: ${formattedConfirmPayment}` : '',
+            formattedConfirmAdvance ? `Advance Payment: ${formattedConfirmAdvance}` : '',
+            formattedConfirmRemaining ? `Balance Due: ${formattedConfirmRemaining}` : '',
+          ]
+        : [];
     const lines = [
       `*${resolvedShopName}*`,
       tailorName ? tailorName : '',
@@ -134,6 +202,7 @@ export function NotificationModal({
       meta.urText,
       ``,
       `Date: ${todayStr}`,
+      ...extraLines,
       `_Expert Tailor NoteBook_`,
     ]
       .filter(Boolean)
@@ -147,10 +216,29 @@ export function NotificationModal({
   const handleDownloadCard = (kind: NotificationKind) => {
     setSelectedKind(kind);
     const meta = getMeta(kind);
+    const confirmRows: { label: string; value: string }[] = [];
+    if (kind === 'newOrder') {
+      if (formattedConfirmDeliveryDate) {
+        confirmRows.push({ label: 'Delivery Date:', value: formattedConfirmDeliveryDate });
+      }
+      if (confirmTotalSuits.trim()) {
+        confirmRows.push({ label: 'Total Suits:', value: confirmTotalSuits.trim() });
+      }
+      if (formattedConfirmPayment) {
+        confirmRows.push({ label: 'Total Payment:', value: formattedConfirmPayment });
+      }
+      if (formattedConfirmAdvance) {
+        confirmRows.push({ label: 'Advance Payment:', value: formattedConfirmAdvance });
+      }
+      if (formattedConfirmRemaining) {
+        confirmRows.push({ label: 'Balance Due:', value: formattedConfirmRemaining });
+      }
+    }
+    const extraRowsOffset = confirmRows.length > 0 ? confirmRows.length * 48 + 18 : 0;
     const tailorOffset = tailorName ? 30 : 0;
     const canvas = document.createElement('canvas');
     canvas.width = 720;
-    canvas.height = 896 + tailorOffset;
+    canvas.height = 896 + tailorOffset + extraRowsOffset;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -246,6 +334,21 @@ export function NotificationModal({
     ctx.textAlign = 'center';
     ctx.fillText(meta.badge, 557, 777 + contentOffset);
 
+    if (confirmRows.length > 0) {
+      confirmRows.forEach((row, idx) => {
+        const rowY = 838 + contentOffset + idx * 48;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#475569';
+        ctx.font = '22px sans-serif';
+        ctx.fillText(row.label, 56, rowY);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText(row.value, 664, rowY);
+      });
+    }
+
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
@@ -284,38 +387,131 @@ export function NotificationModal({
 
           {/* 4 Notification Rows */}
           <div className="space-y-2.5">
-            {/* Row 1: New Order Confirmation */}
+            {/* Row 1: New Order Confirmation + Editable Delivery Date / Suits / Payment */}
             <div
               onClick={() => setSelectedKind('newOrder')}
-              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+              className={`rounded-xl border px-3.5 py-2.5 space-y-2.5 cursor-pointer transition-colors ${
                 selectedKind === 'newOrder'
                   ? 'border-[#2E3A78] bg-indigo-50/40'
                   : 'border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <span className="text-sm font-medium text-slate-800">{t.notify.newOrder}</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDownloadCard('newOrder');
-                  }}
-                  aria-label="Download card"
-                  className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <a
-                  href={buildWhatsAppHref('newOrder')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  aria-label="Send via WhatsApp"
-                  className="w-9 h-9 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                </a>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-slate-800">{t.notify.newOrder}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDownloadCard('newOrder');
+                    }}
+                    aria-label="Download card"
+                    className="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
+                  <a
+                    href={buildWhatsAppHref('newOrder')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label="Send via WhatsApp"
+                    className="w-9 h-9 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="space-y-2 pt-2 border-t border-slate-200/70"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                      {t.notify.deliveryDate}
+                    </label>
+                    <DateDisplayInput
+                      value={confirmDeliveryDate}
+                      onFocus={() => setSelectedKind('newOrder')}
+                      onChange={(next) => setConfirmDeliveryDate(next)}
+                      ariaLabel={t.notify.deliveryDate}
+                      className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 focus-within:border-[#2E3A78]"
+                      iconClassName="w-3.5 h-3.5 text-[#2E3A78] shrink-0"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                      {t.notify.totalSuits}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={confirmTotalSuits}
+                      onFocus={() => setSelectedKind('newOrder')}
+                      onChange={(e) => setConfirmTotalSuits(e.target.value)}
+                      placeholder="2"
+                      className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                      {t.notify.totalPayment}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={confirmTotalPayment}
+                      onFocus={() => setSelectedKind('newOrder')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setConfirmTotalPayment(val);
+                        syncRemainingIfAuto(val, confirmAdvancePayment);
+                      }}
+                      placeholder="5000"
+                      className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                      {t.notify.advancePayment}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={confirmAdvancePayment}
+                      onFocus={() => setSelectedKind('newOrder')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setConfirmAdvancePayment(val);
+                        syncRemainingIfAuto(confirmTotalPayment, val);
+                      }}
+                      placeholder="2000"
+                      className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                      {t.notify.remainingPayment}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={confirmRemainingPayment}
+                      onFocus={() => setSelectedKind('newOrder')}
+                      onChange={(e) => {
+                        setManualRemainingEdited(true);
+                        setConfirmRemainingPayment(e.target.value);
+                      }}
+                      placeholder="3000"
+                      className="w-full min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2E3A78] tabular-nums"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -495,6 +691,40 @@ export function NotificationModal({
                   {activeMeta.badge}
                 </span>
               </div>
+              {selectedKind === 'newOrder' && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span>Delivery Date:</span>
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {formattedConfirmDeliveryDate || '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Total Suits:</span>
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {confirmTotalSuits.trim() || '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Total Payment:</span>
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {formattedConfirmPayment || '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Advance Payment:</span>
+                    <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                      {formattedConfirmAdvance || '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Balance Due:</span>
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {formattedConfirmRemaining || '—'}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -26,6 +26,7 @@ import {
   isValidDateStr,
   planSuitAllocations,
 } from '../utils/dailySchedule';
+import { DateDisplayInput } from './DateDisplayInput';
 
 interface DailyRegisterViewProps {
   t: Translations;
@@ -257,9 +258,16 @@ export function DailyRegisterView({
             </span>
           </div>
           <p className="text-base sm:text-lg font-bold text-slate-900 mt-2">
-            {summary.bookedUntilDate
-              ? `${getDayName(summary.bookedUntilDate, lang)} · ${formatDisplayDate(summary.bookedUntilDate, lang)}`
-              : t.daily.noPendingWork}
+            {summary.bookedUntilDate ? (
+              <>
+                {getDayName(summary.bookedUntilDate, lang)} ·{' '}
+                <span dir="ltr" className="tabular-nums">
+                  {formatDisplayDate(summary.bookedUntilDate, lang)}
+                </span>
+              </>
+            ) : (
+              t.daily.noPendingWork
+            )}
           </p>
         </div>
 
@@ -272,7 +280,10 @@ export function DailyRegisterView({
             </span>
           </div>
           <p className="text-base sm:text-lg font-bold text-[#2E3A78] mt-2">
-            {getDayName(summary.nextOpenDate, lang)} · {formatDisplayDate(summary.nextOpenDate, lang)}
+            {getDayName(summary.nextOpenDate, lang)} ·{' '}
+            <span dir="ltr" className="tabular-nums">
+              {formatDisplayDate(summary.nextOpenDate, lang)}
+            </span>
           </p>
         </div>
 
@@ -356,7 +367,7 @@ export function DailyRegisterView({
                 } border-slate-200/70`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900 tabular-nums">
+                  <span dir="ltr" className="text-sm font-bold text-slate-900 tabular-nums">
                     {formatShortDate(dateStr, lang)}
                   </span>
                   {isToday && (
@@ -595,11 +606,11 @@ export function DailyRegisterView({
                     {t.daily.startFromDate}
                   </label>
                   <div className="relative">
-                    <input
-                      type="date"
+                    <DateDisplayInput
                       value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/25 focus:border-[#2E3A78]"
+                      onChange={(next) => setStartDate(next)}
+                      ariaLabel={t.daily.startFromDate}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus-within:ring-2 focus-within:ring-[#2E3A78]/25 focus-within:border-[#2E3A78]"
                     />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
@@ -643,7 +654,10 @@ export function DailyRegisterView({
                       className="bg-white rounded-xl px-3 py-2 border border-sky-100 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="font-semibold text-slate-800">
-                        {formatShortDate(seg.date, lang)} ({getDayName(seg.date, lang)})
+                        <span dir="ltr" className="tabular-nums">
+                          {formatShortDate(seg.date, lang)}
+                        </span>{' '}
+                        ({getDayName(seg.date, lang)})
                       </div>
                       <div className="flex items-center gap-2 tabular-nums">
                         <span className="text-slate-500">
@@ -723,11 +737,11 @@ export function DailyRegisterView({
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     {t.daily.startFromDate}
                   </label>
-                  <input
-                    type="date"
+                  <DateDisplayInput
                     value={editDate}
-                    onChange={(e) => setEditDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/25 focus:border-[#2E3A78]"
+                    onChange={(next) => setEditDate(next)}
+                    ariaLabel={t.daily.startFromDate}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus-within:ring-2 focus-within:ring-[#2E3A78]/25 focus-within:border-[#2E3A78]"
                   />
                 </div>
                 <div>

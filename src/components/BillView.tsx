@@ -21,6 +21,8 @@ import {
   downloadBillParchiPng,
   sendBillParchiViaWhatsApp,
 } from '../utils/billParchiCanvas';
+import { formatDDMMYYYY } from '../utils/dailySchedule';
+import { DateDisplayInput } from './DateDisplayInput';
 
 export interface BillCustomerRow {
   rowId: string;
@@ -668,11 +670,10 @@ export function BillView({
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
                     {t.bill.billDate}
                   </label>
-                  <input
-                    type="date"
+                  <DateDisplayInput
                     value={draft.billDate}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, billDate: e.target.value }))}
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                    onChange={(next) => setDraft((prev) => ({ ...prev, billDate: next }))}
+                    ariaLabel={t.bill.billDate}
                   />
                 </div>
               </div>
@@ -945,8 +946,8 @@ export function BillView({
           <aside className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs space-y-4 lg:sticky lg:top-22">
             <div className="pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-[#2E3A78]">{t.bill.summaryTitle}</h3>
-              <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                {draft.billNumber} · {draft.billDate}
+              <p dir="ltr" className="text-xs text-slate-500 tabular-nums mt-0.5">
+                {draft.billNumber} · {formatDDMMYYYY(draft.billDate)}
               </p>
               {(draft.billToName.trim() || draft.billToPhone.trim()) && (
                 <p className="text-xs font-semibold text-slate-800 mt-1 truncate tabular-nums">
