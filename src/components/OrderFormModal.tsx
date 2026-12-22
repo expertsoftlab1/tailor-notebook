@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { Translations } from '../i18n';
 import {
@@ -108,6 +108,7 @@ export function OrderFormModal({
   const [notes, setNotes] = useState(initialOrder?.notes || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isEditing && !manualDateEdited) {
@@ -270,15 +271,32 @@ export function OrderFormModal({
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                   {t.orders.deliveryDate}
                 </label>
-                <input
-                  type="date"
-                  value={deliveryDate}
-                  onChange={(e) => {
-                    setDeliveryDate(e.target.value);
-                    setManualDateEdited(true);
+                <div
+                  onClick={() => {
+                    try {
+                      dateInputRef.current?.showPicker?.();
+                    } catch {
+                      dateInputRef.current?.focus();
+                    }
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
-                />
+                  className="relative w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white flex items-center justify-between gap-2 text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-[#2E3A78]/20 focus-within:border-[#2E3A78] cursor-pointer"
+                >
+                  <span className="tabular-nums truncate">
+                    {deliveryDate ? formatDisplayDate(deliveryDate, lang) : '—'}
+                  </span>
+                  <CalendarDays className="w-4 h-4 text-[#2E3A78] shrink-0" />
+                  <input
+                    ref={dateInputRef}
+                    type="date"
+                    value={deliveryDate}
+                    onChange={(e) => {
+                      setDeliveryDate(e.target.value);
+                      setManualDateEdited(true);
+                    }}
+                    aria-label={t.orders.deliveryDate}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
               </div>
             </div>
 
