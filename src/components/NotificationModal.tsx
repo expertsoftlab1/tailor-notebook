@@ -59,10 +59,14 @@ export function NotificationModal({
   const [pendingPaymentAmount, setPendingPaymentAmount] = useState(defaultPendingBalance);
 
   const serial = customer.serialNumber || String(customer.customerNumber);
-  const shopName = profile.shopName || 'Expert Tailor NoteBook';
-  const shopSubName = (profile.shopSubName || '').trim();
+  const resolvedShopName =
+    profile.shopSubName?.trim() ||
+    (profile.shopName && profile.shopName !== 'Expert Tailor NoteBook'
+      ? profile.shopName.trim()
+      : 'Expert Tailor NoteBook');
+  const tailorName = (profile.displayName || '').trim();
   const shopPhone = profile.phone || '+92 XXX XXXXXXX';
-  const shopInitial = (shopName.trim()[0] || 'E').toUpperCase();
+  const shopInitial = (resolvedShopName.trim()[0] || 'E').toUpperCase();
   const todayStr = new Date().toLocaleDateString('en-GB');
 
   const getMeta = (kind: NotificationKind): NotificationMeta => {
@@ -121,15 +125,16 @@ export function NotificationModal({
   const buildWhatsAppHref = (kind: NotificationKind): string => {
     const meta = getMeta(kind);
     const lines = [
-      `*${shopName}*`,
-      shopSubName ? shopSubName : '',
+      `*${resolvedShopName}*`,
+      tailorName ? tailorName : '',
+      shopPhone ? `Contact: ${shopPhone}` : '',
       `Serial #${serial} · ${customer.name}`,
       ``,
       meta.enText,
       meta.urText,
       ``,
       `Date: ${todayStr}`,
-      shopPhone ? `Contact: ${shopPhone}` : '',
+      `_Expert Tailor NoteBook_`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -142,10 +147,10 @@ export function NotificationModal({
   const handleDownloadCard = (kind: NotificationKind) => {
     setSelectedKind(kind);
     const meta = getMeta(kind);
-    const subOffset = shopSubName ? 32 : 0;
+    const tailorOffset = tailorName ? 30 : 0;
     const canvas = document.createElement('canvas');
     canvas.width = 720;
-    canvas.height = 880 + subOffset;
+    canvas.height = 896 + tailorOffset;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -156,81 +161,90 @@ export function NotificationModal({
     // Header Business Box
     ctx.fillStyle = '#F3F6FD';
     ctx.beginPath();
-    ctx.roundRect(48, 48, 624, 210 + subOffset, 28);
+    ctx.roundRect(48, 48, 624, 226 + tailorOffset, 28);
     ctx.fill();
 
     // Monogram mark
     ctx.fillStyle = '#2E3A78';
     ctx.beginPath();
-    ctx.roundRect(316, 78, 88, 88, 22);
+    ctx.roundRect(318, 76, 84, 84, 20);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 42px sans-serif';
+    ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(shopInitial, 360, 136);
+    ctx.fillText(shopInitial, 360, 132);
 
-    // Shop Name, Sub Shop Name & Phone
+    // Shop Name, Tailor Name & Phone
     ctx.fillStyle = '#0F172A';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(shopName.slice(0, 32), 360, 206);
-    if (shopSubName) {
+    ctx.font = 'bold 30px "Noto Sans Arabic", sans-serif';
+    ctx.fillText(resolvedShopName.slice(0, 34), 360, 200);
+    if (tailorName) {
       ctx.fillStyle = '#2E3A78';
-      ctx.font = 'bold 22px "Noto Sans Arabic", sans-serif';
-      ctx.fillText(shopSubName.slice(0, 44), 360, 238);
+      ctx.font = '600 22px "Noto Sans Arabic", sans-serif';
+      ctx.fillText(tailorName.slice(0, 40), 360, 232);
     }
     ctx.fillStyle = '#64748B';
-    ctx.font = '20px sans-serif';
-    ctx.fillText(shopPhone, 360, 236 + subOffset);
+    ctx.font = '19px sans-serif';
+    ctx.fillText(shopPhone, 360, 230 + tailorOffset);
+
+    // Small app credit at bottom-right of header box
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '500 13px sans-serif';
+    ctx.fillText('Expert Tailor NoteBook', 654, 260 + tailorOffset);
+    ctx.textAlign = 'center';
+
+    const contentOffset = 16 + tailorOffset;
 
     // Divider
     ctx.strokeStyle = '#CBD5E1';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(48, 298 + subOffset);
-    ctx.lineTo(672, 298 + subOffset);
+    ctx.moveTo(48, 298 + contentOffset);
+    ctx.lineTo(672, 298 + contentOffset);
     ctx.stroke();
 
     // Eyebrow
     ctx.fillStyle = '#94A3B8';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(meta.eyebrow, 360, 360 + subOffset);
+    ctx.fillText(meta.eyebrow, 360, 360 + contentOffset);
 
     // Greeting
     ctx.fillStyle = '#0F172A';
     ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(`Dear ${customer.name.slice(0, 24)}`, 360, 426 + subOffset);
+    ctx.fillText(`Dear ${customer.name.slice(0, 24)}`, 360, 426 + contentOffset);
 
     // Serial
     ctx.fillStyle = '#64748B';
     ctx.font = '20px monospace';
-    ctx.fillText(`Serial #${serial}`, 360, 466 + subOffset);
+    ctx.fillText(`Serial #${serial}`, 360, 466 + contentOffset);
 
     // English Message
     ctx.fillStyle = '#334155';
     ctx.font = '24px sans-serif';
-    ctx.fillText(meta.enText.slice(0, 48), 360, 536 + subOffset);
+    ctx.fillText(meta.enText.slice(0, 48), 360, 536 + contentOffset);
 
     // Urdu Message
     ctx.fillStyle = '#2563EB';
     ctx.font = '28px "Noto Sans Arabic", sans-serif';
-    ctx.fillText(meta.urText, 360, 594 + subOffset);
+    ctx.fillText(meta.urText, 360, 594 + contentOffset);
 
     // Footer Date & Status
     ctx.textAlign = 'left';
     ctx.fillStyle = '#475569';
     ctx.font = '22px sans-serif';
-    ctx.fillText(`Date: ${todayStr}`, 56, 720 + subOffset);
-    ctx.fillText('Status:', 56, 780 + subOffset);
+    ctx.fillText(`Date: ${todayStr}`, 56, 720 + contentOffset);
+    ctx.fillText('Status:', 56, 780 + contentOffset);
 
     // Status Pill
     ctx.fillStyle = meta.badgeBgHex;
     ctx.beginPath();
-    ctx.roundRect(450, 748 + subOffset, 214, 44, 22);
+    ctx.roundRect(450, 748 + contentOffset, 214, 44, 22);
     ctx.fill();
     ctx.fillStyle = meta.badgeTextHex;
     ctx.font = 'bold 18px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(meta.badge, 557, 777 + subOffset);
+    ctx.fillText(meta.badge, 557, 777 + contentOffset);
 
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
@@ -437,15 +451,21 @@ export function NotificationModal({
 
           {/* Live Preview Card matching screenshots */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4 shadow-xs">
-            <div className="rounded-2xl bg-[#f4f7fc] p-4 flex flex-col items-center text-center gap-1.5">
+            <div className="relative rounded-2xl bg-[#f4f7fc] px-4 pt-4 pb-8 flex flex-col items-center text-center gap-1">
               <div className="w-11 h-11 rounded-xl bg-[#2E3A78] text-white font-display font-bold text-xl flex items-center justify-center shadow-xs">
                 {shopInitial}
               </div>
-              <p className="text-base font-bold text-slate-900 mt-1">{shopName}</p>
-              {shopSubName && (
-                <p className="text-xs font-semibold text-[#2E3A78]">{shopSubName}</p>
+              <p className="text-base font-bold text-slate-900 mt-1">{resolvedShopName}</p>
+              {tailorName && (
+                <p className="text-xs font-semibold text-[#2E3A78]">{tailorName}</p>
               )}
-              <p className="text-xs text-slate-500 tabular-nums">{shopPhone}</p>
+              <p dir="ltr" className="text-xs text-slate-500 tabular-nums">{shopPhone}</p>
+              <span
+                dir="ltr"
+                className="absolute bottom-2.5 right-3.5 text-[10px] font-medium text-slate-400 tracking-wide"
+              >
+                Expert Tailor NoteBook
+              </span>
             </div>
 
             <div className="border-t border-slate-200 pt-4 text-center space-y-2">

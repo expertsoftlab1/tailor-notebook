@@ -1,9 +1,18 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownAZ, ArrowUpDown, ArrowUpZA, ChevronRight, Search, UserPlus, X } from 'lucide-react';
+import {
+  ArrowDownAZ,
+  ArrowUpDown,
+  ArrowUpZA,
+  ChevronRight,
+  Hash,
+  Search,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { Translations } from '../i18n';
 import { Customer } from '../types';
 
-type CustomerSortMode = 'az' | 'za' | 'newest';
+type CustomerSortMode = 'az' | 'za' | 'newest' | 'serial';
 
 interface CustomersViewProps {
   t: Translations;
@@ -54,12 +63,33 @@ export function CustomersView({
           numeric: true,
         })
       );
+    } else if (sortMode === 'serial') {
+      list.sort((a, b) => {
+        const sA = (a.serialNumber || String(a.customerNumber || '')).trim();
+        const sB = (b.serialNumber || String(b.customerNumber || '')).trim();
+        const numA = /^\d+$/.test(sA) ? Number.parseInt(sA, 10) : Number.NaN;
+        const numB = /^\d+$/.test(sB) ? Number.parseInt(sB, 10) : Number.NaN;
+        if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
+          return numA - numB;
+        }
+        if (Number.isFinite(numA) && !Number.isFinite(numB)) return -1;
+        if (!Number.isFinite(numA) && Number.isFinite(numB)) return 1;
+        return sA.localeCompare(sB, undefined, { numeric: true, sensitivity: 'base' });
+      });
     }
     return list;
   }, [customers, searchQuery, sortMode]);
 
   const cycleSort = () => {
-    setSortMode((prev) => (prev === 'az' ? 'za' : prev === 'za' ? 'newest' : 'az'));
+    setSortMode((prev) =>
+      prev === 'az'
+        ? 'za'
+        : prev === 'za'
+          ? 'newest'
+          : prev === 'newest'
+            ? 'serial'
+            : 'az',
+    );
   };
 
   const sortLabel =
@@ -67,7 +97,9 @@ export function CustomersView({
       ? t.customers.sortAZ
       : sortMode === 'za'
         ? t.customers.sortZA
-        : t.customers.sortNewest;
+        : sortMode === 'newest'
+          ? t.customers.sortNewest
+          : t.customers.sortSerial;
 
   return (
     <div className="space-y-4">
@@ -115,6 +147,8 @@ export function CustomersView({
             <ArrowDownAZ className="w-3.5 h-3.5 text-[#2E3A78]" />
           ) : sortMode === 'za' ? (
             <ArrowUpZA className="w-3.5 h-3.5 text-[#2E3A78]" />
+          ) : sortMode === 'serial' ? (
+            <Hash className="w-3.5 h-3.5 text-[#2E3A78]" />
           ) : (
             <ArrowUpDown className="w-3.5 h-3.5 text-[#2E3A78]" />
           )}
@@ -191,7 +225,14 @@ export function CustomersView({
                   </p>
                 </div>
 
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <span
+                  dir="ltr"
+                  className="text-xs font-bold text-[#2E3A78] bg-[#f4f7fc] px-2.5 py-1 rounded-lg tabular-nums shrink-0"
+                >
+                  #{customer.serialNumber || customer.customerNumber}
+                </span>
+
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 rtl:rotate-180" />
               </div>
             );
           })}

@@ -77,6 +77,7 @@ export interface Translations {
     sortAZ: string;
     sortZA: string;
     sortNewest: string;
+    sortSerial: string;
     optionalTag: string;
     categories: {
       gents: string;
@@ -412,6 +413,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sortAZ: 'Sort: A–Z',
       sortZA: 'Sort: Z–A',
       sortNewest: 'Sort: Newest',
+      sortSerial: 'Sort: Serial #',
       optionalTag: 'Optional',
       categories: {
         gents: 'Shalwar Qameez',
@@ -820,6 +822,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       sortAZ: 'ترتیب: A–Z',
       sortZA: 'ترتیب: Z–A',
       sortNewest: 'ترتیب: نیا پہلے',
+      sortSerial: 'ترتیب: سیریل نمبر',
       optionalTag: 'اختیاری',
       categories: {
         gents: 'شلوار قمیض',
