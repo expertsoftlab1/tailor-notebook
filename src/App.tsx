@@ -44,10 +44,18 @@ import {
   EMPTY_STYLE_OPTIONS,
   Order,
   OrderStatus,
+  SubscriptionAccessState,
   UserProfile,
 } from './types';
+import {
+  getCachedSubscriptionAccess,
+  isAdminEmail,
+  syncAndCheckSubscription,
+} from './services/subscriptionService';
+import { formatDDMMYYYY } from './utils/dailySchedule';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
+import { SubscriptionLockScreen } from './components/SubscriptionLockScreen';
 import { HomeView } from './components/HomeView';
 import { DailyRegisterView } from './components/DailyRegisterView';
 import { CustomersView } from './components/CustomersView';
@@ -72,6 +80,8 @@ function TailorAppShell() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [dailyEntries, setDailyEntries] = useState<DailyScheduleEntry[]>([]);
+  const [subscriptionAccess, setSubscriptionAccess] = useState<SubscriptionAccessState | null>(null);
+  const [subscriptionReady, setSubscriptionReady] = useState(false);
   const [asyncError, setAsyncError] = useState<Error | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
@@ -120,11 +130,22 @@ function TailorAppShell() {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (nextUser) {
+        const cachedAccess = getCachedSubscriptionAccess(nextUser.uid, nextUser.email);
+        if (cachedAccess) {
+          setSubscriptionAccess(cachedAccess);
+          setSubscriptionReady(true);
+        } else {
+          setSubscriptionReady(false);
+        }
         try {
           const p = await ensureUserProfile(nextUser);
           setProfile(p);
+          const access = await syncAndCheckSubscription(nextUser, p);
+          setSubscriptionAccess(access);
         } catch (err) {
           setAsyncError(err as Error);
+        } finally {
+          setSubscriptionReady(true);
         }
       } else {
         clearDriveAccessToken();
@@ -132,6 +153,8 @@ function TailorAppShell() {
         setCustomers([]);
         setOrders([]);
         setDailyEntries([]);
+        setSubscriptionAccess(null);
+        setSubscriptionReady(false);
       }
       setAuthReady(true);
     });
@@ -178,12 +201,14 @@ function TailorAppShell() {
     };
   }, [authReady, uid]);
 
-  // Automatically trigger one-time legacy Firestore migration + Drive initial sync when reconnecting
+  // Automatically trigger profile/subscription sync when reconnecting
   useEffect(() => {
     if (!user) return;
     const handleOnline = () => {
-      void ensureUserProfile(user).then((p) => {
+      void ensureUserProfile(user).then(async (p) => {
         setProfile(p);
+        const access = await syncAndCheckSubscription(user, p);
+        setSubscriptionAccess(access);
       });
     };
     window.addEventListener('online', handleOnline);
@@ -236,6 +261,36 @@ function TailorAppShell() {
 
   const lang = profile.language === 'ur' ? 'ur' : 'en';
   const t = TRANSLATIONS[lang];
+  const isAdmin = isAdminEmail(user.email);
+
+  if (!subscriptionReady && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#f5f7fb] flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-3 border-[#2E3A78] border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  if (
+    !isAdmin &&
+    subscriptionAccess &&
+    (subscriptionAccess.status === 'expired' || subscriptionAccess.status === 'blocked')
+  ) {
+    return (
+      <SubscriptionLockScreen
+        t={t}
+        lang={lang}
+        profile={profile}
+        access={subscriptionAccess}
+        onRefreshStatus={async () => {
+          const next = await syncAndCheckSubscription(user, profile);
+          setSubscriptionAccess(next);
+          return next;
+        }}
+        onLogout={() => signOut(auth)}
+      />
+    );
+  }
 
   const selectedCustomer = selectedCustomerId
     ? customers.find((c) => c.id === selectedCustomerId) || null
@@ -417,6 +472,33 @@ function TailorAppShell() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+        {!isAdmin && subscriptionAccess?.status === 'trial' && (
+          <div
+            className={`mb-4 rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs font-medium no-print ${
+              subscriptionAccess.daysLeft <= 5
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-[#eef2fb] border-[#d7e0f4] text-[#2E3A78]'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="font-bold">
+                {t.subscription.trialBannerPrefix}:{' '}
+                <span className="tabular-nums">{subscriptionAccess.daysLeft}</span>{' '}
+                {subscriptionAccess.daysLeft === 1
+                  ? t.subscription.dayLeft
+                  : t.subscription.daysLeft}
+              </span>
+              {subscriptionAccess.expiresAtMs > 0 && (
+                <span className="opacity-80 tabular-nums">
+                  · {t.subscription.expiresOn}{' '}
+                  <span dir="ltr">
+                    {formatDDMMYYYY(new Date(subscriptionAccess.expiresAtMs))}
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {customerFormOpen ? (
           (() => {
             const maxExistingSerial = customers.reduce((max, c) => {
@@ -589,7 +671,21 @@ function TailorAppShell() {
             customers={customers}
             orders={orders}
             dailyEntries={dailyEntries}
-            onUpdateProfileInfo={(data) => updateUserProfileInfo(user.uid, data)}
+            subscriptionAccess={subscriptionAccess}
+            onUpdateProfileInfo={async (data) => {
+              await updateUserProfileInfo(user.uid, data);
+              const mergedProfile: UserProfile = {
+                ...profile,
+                displayName: data.displayName,
+                shopSubName: data.shopSubName,
+                shopAddress: data.shopAddress,
+                phone: data.phone,
+              };
+              const nextAccess = await syncAndCheckSubscription(user, mergedProfile, {
+                forceProfileSync: true,
+              });
+              setSubscriptionAccess(nextAccess);
+            }}
             onUpdatePreferences={(prefs) => updateUserPreferences(user.uid, prefs)}
             onSyncBackup={handleSyncBackup}
             onImportBackup={(rawJson) =>

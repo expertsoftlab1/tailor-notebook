@@ -342,6 +342,64 @@ export interface Translations {
     offlineError: string;
     authCancelled: string;
   };
+  subscription: {
+    trialBannerPrefix: string;
+    daysLeft: string;
+    dayLeft: string;
+    expiresOn: string;
+    planLabel: string;
+    statusTrial: string;
+    statusActive: string;
+    statusLifetime: string;
+    statusExpired: string;
+    statusBlocked: string;
+    lockTitleExpired: string;
+    lockTitleBlocked: string;
+    lockSubtitleExpired: string;
+    lockSubtitleBlocked: string;
+    clockTamperedNote: string;
+    dataSafeNote: string;
+    monthlyLabel: string;
+    yearlyLabel: string;
+    perMonth: string;
+    perYear: string;
+    whatsappCta: string;
+    whatsappHint: string;
+    checkStatus: string;
+    checkingStatus: string;
+    stillExpired: string;
+    adminPanelTitle: string;
+    adminPanelDesc: string;
+    openAdminPanel: string;
+    registeredUsers: string;
+    searchPlaceholder: string;
+    refreshList: string;
+    loadingUsers: string;
+    noUsersFound: string;
+    loadError: string;
+    actionError: string;
+    lifetimeBadge: string;
+    adminBadge: string;
+    statTotal: string;
+    statTrial: string;
+    statActive: string;
+    statLifetime: string;
+    statExpired: string;
+    btnPlus1Mo: string;
+    btnPlus6Mo: string;
+    btnPlus1Yr: string;
+    btnLifetime: string;
+    btnTrial7: string;
+    btnTrial30: string;
+    btnBlock: string;
+    btnUnblock: string;
+    filterAll: string;
+    userSince: string;
+    phoneLabel: string;
+    noPhone: string;
+    noShopName: string;
+    backToSettings: string;
+  };
 }
 
 export const TRANSLATIONS: Record<LanguageCode, Translations> = {
@@ -762,6 +820,67 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       offlineError: 'Connect to the internet to sync with Google Drive.',
       authCancelled: 'Google Drive permission is needed to sync your backup.',
     },
+    subscription: {
+      trialBannerPrefix: 'Free Trial',
+      daysLeft: 'days left',
+      dayLeft: 'day left',
+      expiresOn: 'Valid until',
+      planLabel: 'Subscription',
+      statusTrial: 'Free Trial',
+      statusActive: 'Active',
+      statusLifetime: 'Lifetime Free',
+      statusExpired: 'Expired',
+      statusBlocked: 'Blocked',
+      lockTitleExpired: 'Your Free Trial / Plan Has Ended',
+      lockTitleBlocked: 'Your Account Is Blocked',
+      lockSubtitleExpired:
+        'To continue using Expert Tailor NoteBook, please contact us on WhatsApp to activate your plan.',
+      lockSubtitleBlocked:
+        'Access to this account has been paused. Please contact us on WhatsApp for assistance.',
+      clockTamperedNote:
+        'Phone date looks incorrect. Please turn on automatic date/time and connect to the internet.',
+      dataSafeNote: 'All your customers, measurements, and orders are 100% safe.',
+      monthlyLabel: 'Monthly Plan',
+      yearlyLabel: 'Yearly Plan',
+      perMonth: '/ month',
+      perYear: '/ year',
+      whatsappCta: 'Activate on WhatsApp',
+      whatsappHint: 'Send a message on WhatsApp with your email to activate instantly.',
+      checkStatus: 'Check Status / Unlock',
+      checkingStatus: 'Checking...',
+      stillExpired: 'Plan is still inactive. Contact us on WhatsApp.',
+      adminPanelTitle: 'Admin Panel',
+      adminPanelDesc: 'Manage user trials, paid subscriptions, and free access',
+      openAdminPanel: 'Manage Users',
+      registeredUsers: 'Registered Users',
+      searchPlaceholder: 'Search name, email, shop or phone...',
+      refreshList: 'Refresh',
+      loadingUsers: 'Loading users...',
+      noUsersFound: 'No users found',
+      loadError: 'Could not load users. Check internet and try again.',
+      actionError: 'Could not update user plan. Please try again.',
+      lifetimeBadge: 'Lifetime',
+      adminBadge: 'Admin',
+      statTotal: 'Total',
+      statTrial: 'Trial',
+      statActive: 'Active',
+      statLifetime: 'Free',
+      statExpired: 'Expired',
+      btnPlus1Mo: '+1 Mo',
+      btnPlus6Mo: '+6 Mo',
+      btnPlus1Yr: '+1 Yr',
+      btnLifetime: 'Lifetime Free',
+      btnTrial7: '+7d Trial',
+      btnTrial30: '+30d Trial',
+      btnBlock: 'Block',
+      btnUnblock: 'Unblock',
+      filterAll: 'All',
+      userSince: 'Joined',
+      phoneLabel: 'Phone',
+      noPhone: 'No phone',
+      noShopName: 'Shop name not set',
+      backToSettings: 'Settings',
+    },
   },
   ur: {
     appName: 'ایکسپرٹ ٹیلر نوٹ بک',
@@ -1179,6 +1298,67 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       syncedSuccess: 'آپ کی گوگل ڈرائیو میں محفوظ ہو گیا',
       offlineError: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے انٹرنیٹ آن کریں۔',
       authCancelled: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے اجازت درکار ہے۔',
+    },
+    subscription: {
+      trialBannerPrefix: 'فری ٹرائل',
+      daysLeft: 'دن باقی',
+      dayLeft: 'دن باقی',
+      expiresOn: 'آخری تاریخ',
+      planLabel: 'سبسکرپشن',
+      statusTrial: 'فری ٹرائل',
+      statusActive: 'فعال (Active)',
+      statusLifetime: 'ہمیشہ کے لیے فری',
+      statusExpired: 'ختم ہو گیا',
+      statusBlocked: 'بلاک',
+      lockTitleExpired: 'آپ کا فری ٹرائل / پلان ختم ہو گیا ہے',
+      lockTitleBlocked: 'آپ کا اکاؤنٹ بلاک کر دیا گیا ہے',
+      lockSubtitleExpired:
+        'ایکسپرٹ ٹیلر نوٹ بک دوبارہ شروع کرنے کے لیے براہ کرم واٹس ایپ پر رابطہ کریں۔',
+      lockSubtitleBlocked:
+        'آپ کے اکاؤنٹ تک رسائی روک دی گئی ہے۔ مدد کے لیے واٹس ایپ پر رابطہ کریں۔',
+      clockTamperedNote:
+        'فون کی تاریخ درست نہیں لگ رہی۔ براہ کرم تاریخ درست کریں اور انٹرنیٹ آن کریں۔',
+      dataSafeNote: 'آپ کے تمام گاہک، ناپ اور آرڈرز کا ریکارڈ 100% محفوظ ہے۔',
+      monthlyLabel: 'ماہانہ پلان',
+      yearlyLabel: 'سالانہ پلان',
+      perMonth: '/ ماہ',
+      perYear: '/ سال',
+      whatsappCta: 'واٹس ایپ پر ایکٹیویٹ کریں',
+      whatsappHint: 'فوری ایکٹیویشن کے لیے اپنا ای میل واٹس ایپ پر بھیجیں۔',
+      checkStatus: 'اسٹیٹس چیک کریں / ان لاک',
+      checkingStatus: 'چیک ہو رہا ہے...',
+      stillExpired: 'پلان ابھی ایکٹیو نہیں ہوا۔ واٹس ایپ پر رابطہ کریں۔',
+      adminPanelTitle: 'ایڈمن پینل',
+      adminPanelDesc: 'یوزرز کے ٹرائل، فیس پلان اور فری ایکسیس کا انتظام کریں',
+      openAdminPanel: 'یوزرز دیکھیں',
+      registeredUsers: 'رجسٹرڈ یوزرز',
+      searchPlaceholder: 'نام، ای میل، دکان یا فون نمبر تلاش کریں...',
+      refreshList: 'ریفریش',
+      loadingUsers: 'یوزرز لوڈ ہو رہے ہیں...',
+      noUsersFound: 'کوئی یوزر نہیں ملا',
+      loadError: 'یوزرز لوڈ نہیں ہو سکے۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
+      actionError: 'یوزر کا پلان اپڈیٹ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
+      lifetimeBadge: 'لائف ٹائم',
+      adminBadge: 'ایڈمن',
+      statTotal: 'کل',
+      statTrial: 'ٹرائل',
+      statActive: 'فعال',
+      statLifetime: 'فری',
+      statExpired: 'ختم',
+      btnPlus1Mo: '+1 ماہ',
+      btnPlus6Mo: '+6 ماہ',
+      btnPlus1Yr: '+1 سال',
+      btnLifetime: 'لائف ٹائم فری',
+      btnTrial7: '+7 دن ٹرائل',
+      btnTrial30: '+30 دن ٹرائل',
+      btnBlock: 'بلاک',
+      btnUnblock: 'ان بلاک',
+      filterAll: 'سب',
+      userSince: 'شمولیت',
+      phoneLabel: 'فون',
+      noPhone: 'فون درج نہیں',
+      noShopName: 'دکان کا نام درج نہیں',
+      backToSettings: 'سیٹنگز',
     },
   },
 };

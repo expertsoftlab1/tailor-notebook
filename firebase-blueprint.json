@@ -262,6 +262,60 @@
         }
       },
       "required": ["ownerId", "date", "customerName", "suitCount", "completed", "notes", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Basic user directory info and 30-day free trial / subscription status managed by admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["trial", "paid", "lifetime"],
+          "maxLength": 16
+        },
+        "blocked": {
+          "type": "boolean"
+        },
+        "expiresAtMs": {
+          "type": "number",
+          "description": "Unix epoch milliseconds when trial/paid plan expires (0 for lifetime free)"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "shopName", "phone", "plan", "blocked", "expiresAtMs", "lastSeenAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -288,6 +342,12 @@
         "$ref": "#/entities/DailyScheduleEntry"
       },
       "description": "Daily register entries tracking customer suit counts per working date."
+    },
+    "/subscriptions/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Subscription"
+      },
+      "description": "Basic user contact metadata, free trial window, and subscription/block status (private to owner and admin)."
     }
   }
 }

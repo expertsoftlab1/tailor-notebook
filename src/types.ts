@@ -23,6 +23,40 @@ export const LIMITS = {
   SCHEDULE_NOTES: 200,
 } as const;
 
+export const ADMIN_EMAIL = 'expertsoftlab1@gmail.com';
+export const SUBSCRIPTION_WHATSAPP_NUMBER = '03367214805';
+export const SUBSCRIPTION_WHATSAPP_E164 = '923367214805';
+export const TRIAL_DAYS = 30;
+export const MONTHLY_PRICE_RS = 100;
+export const YEARLY_PRICE_RS = 1000;
+
+export type SubscriptionPlan = 'trial' | 'paid' | 'lifetime';
+export type SubscriptionStatus = 'trial' | 'active' | 'lifetime' | 'expired' | 'blocked';
+
+export interface SubscriptionRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  shopName: string;
+  phone: string;
+  plan: SubscriptionPlan;
+  blocked: boolean;
+  expiresAtMs: number;
+  lastSeenAt?: Timestamp;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SubscriptionAccessState {
+  status: SubscriptionStatus;
+  daysLeft: number;
+  expiresAtMs: number;
+  isAdmin: boolean;
+  clockTampered: boolean;
+  offlineFallback: boolean;
+  record: SubscriptionRecord | null;
+}
+
 export interface Measurements {
   qameezLength: string;
   shirt?: string;

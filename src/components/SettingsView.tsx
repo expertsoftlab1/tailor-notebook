@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   CloudUpload,
+  Crown,
   Download,
   Edit3,
   FileText,
@@ -17,12 +18,15 @@ import {
   ShieldCheck,
   Smartphone,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import { BackupImportResult } from '../services/tailorService';
+import { isAdminEmail } from '../services/subscriptionService';
 import { refreshAppForUpdates } from '../utils/appRefresh';
-import { formatDateTimeDDMMYYYY } from '../utils/dailySchedule';
+import { formatDateTimeDDMMYYYY, formatDDMMYYYY } from '../utils/dailySchedule';
+import { AdminPanelView } from './AdminPanelView';
 import { BillView } from './BillView';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -32,6 +36,7 @@ import {
   LanguageCode,
   MeasurementUnit,
   Order,
+  SubscriptionAccessState,
   UserProfile,
 } from '../types';
 
@@ -41,6 +46,7 @@ interface SettingsViewProps {
   customers: Customer[];
   orders: Order[];
   dailyEntries: DailyScheduleEntry[];
+  subscriptionAccess?: SubscriptionAccessState | null;
   onUpdateProfileInfo: (data: {
     displayName: string;
     shopSubName: string;
@@ -63,6 +69,7 @@ export function SettingsView({
   customers,
   orders,
   dailyEntries,
+  subscriptionAccess,
   onUpdateProfileInfo,
   onUpdatePreferences,
   onSyncBackup,
@@ -86,7 +93,9 @@ export function SettingsView({
   const [refreshingApp, setRefreshingApp] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
   const [billPageOpen, setBillPageOpen] = useState(false);
+  const [adminPageOpen, setAdminPageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isAdmin = isAdminEmail(profile.email);
 
   const initials = (profile.displayName || profile.email || 'T')
     .trim()
@@ -214,6 +223,15 @@ export function SettingsView({
     }
     setTimeout(() => setRefreshingApp(false), 4000);
   };
+
+  if (adminPageOpen && isAdmin) {
+    return (
+      <AdminPanelView
+        t={t}
+        onBack={() => setAdminPageOpen(false)}
+      />
+    );
+  }
 
   if (billPageOpen) {
     return (
@@ -460,6 +478,74 @@ export function SettingsView({
           </div>
         </div>
       </section>
+
+      {/* Subscription Summary Card */}
+      {subscriptionAccess && (
+        <section className="bg-white rounded-3xl border border-slate-200/80 px-5 sm:px-6 py-4 flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#f4f7fc] text-[#2E3A78] flex items-center justify-center shrink-0">
+              <Crown className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 truncate">
+                {t.subscription.planLabel}
+              </p>
+              <p className="text-xs text-slate-500 truncate tabular-nums">
+                {subscriptionAccess.status === 'lifetime'
+                  ? t.subscription.lifetimeBadge
+                  : subscriptionAccess.expiresAtMs > 0
+                    ? `${t.subscription.expiresOn}: ${formatDDMMYYYY(
+                        new Date(subscriptionAccess.expiresAtMs),
+                      )}`
+                    : ''}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ${
+              subscriptionAccess.status === 'lifetime'
+                ? 'bg-indigo-100 text-indigo-800'
+                : subscriptionAccess.status === 'active'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : subscriptionAccess.status === 'trial'
+                    ? 'bg-sky-100 text-sky-800'
+                    : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {subscriptionAccess.status === 'lifetime'
+              ? t.subscription.statusLifetime
+              : subscriptionAccess.status === 'active'
+                ? `${t.subscription.statusActive} (${subscriptionAccess.daysLeft}d)`
+                : subscriptionAccess.status === 'trial'
+                  ? `${t.subscription.statusTrial} (${subscriptionAccess.daysLeft}d)`
+                  : t.subscription.statusExpired}
+          </span>
+        </section>
+      )}
+
+      {/* Admin Panel Entry (Strictly Admin Only) */}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => setAdminPageOpen(true)}
+          className="w-full bg-[#2E3A78] hover:bg-[#232d5e] rounded-3xl px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start text-white shadow-sm transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-sm font-bold block truncate">
+                {t.subscription.adminPanelTitle}
+              </span>
+              <span className="text-xs text-white/80 block truncate">
+                {t.subscription.adminPanelDesc}
+              </span>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-white/80 shrink-0 rtl:rotate-180" />
+        </button>
+      )}
 
       {/* Bill Page Entry */}
       <button

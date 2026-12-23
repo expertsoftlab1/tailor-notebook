@@ -19,6 +19,12 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'expertsoftlab1@gmail.com';
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -308,6 +314,68 @@ service cloud.firestore {
       data.notes is string && data.notes.size() <= 200 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'plan', 'blocked', 'expiresAtMs', 'lastSeenAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'shopName', 'phone',
+        'plan', 'blocked', 'expiresAtMs', 'lastSeenAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && isValidId(data.uid) &&
+      data.email is string && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 100 &&
+      data.shopName is string && data.shopName.size() <= 160 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.plan in ['trial', 'paid', 'lifetime'] &&
+      data.blocked is bool &&
+      data.expiresAtMs is int && data.expiresAtMs >= 0 && data.expiresAtMs <= 4102444800000 &&
+      data.lastSeenAt is timestamp &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidSubscription(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastSeenAt == request.time && (
+          isAdmin() || (
+            incoming().plan == 'trial' &&
+            incoming().blocked == false &&
+            incoming().expiresAtMs >= request.time.toMillis() &&
+            incoming().expiresAtMs <= request.time.toMillis() + 2678400000
+          )
+        );
+      allow update: if isValidId(userId) &&
+        isValidSubscription(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'plan', 'blocked', 'expiresAtMs', 'email', 'displayName', 'shopName', 'phone', 'lastSeenAt', 'updatedAt'
+            ])
+          ) || (
+            isVerifiedOwner(userId) &&
+            incoming().plan == existing().plan &&
+            incoming().blocked == existing().blocked &&
+            incoming().expiresAtMs == existing().expiresAtMs &&
+            incoming().lastSeenAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'shopName', 'phone', 'lastSeenAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
     }
 
     match /users/{userId} {
