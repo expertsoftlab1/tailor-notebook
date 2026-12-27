@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  BarChart3,
   Bell,
   Check,
   ChevronRight,
@@ -8,6 +9,7 @@ import {
   Download,
   Edit3,
   FileText,
+  Image as ImageIcon,
   Languages,
   LogOut,
   Mail,
@@ -15,11 +17,14 @@ import {
   Receipt,
   RefreshCw,
   Ruler,
+  Scissors,
   Share2,
   ShieldCheck,
   Smartphone,
+  Tag,
   Upload,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Translations } from '../i18n';
@@ -29,9 +34,15 @@ import { refreshAppForUpdates } from '../utils/appRefresh';
 import { useBackHandler } from '../utils/backNavigation';
 import { formatDateTimeDDMMYYYY, formatDDMMYYYY } from '../utils/dailySchedule';
 import { AdminPanelView } from './AdminPanelView';
+import { BagTagPrintView } from './BagTagPrintView';
 import { BillView } from './BillView';
+import { DesignPhotosView } from './DesignPhotosView';
+import { ExpensesView } from './ExpensesView';
+import { IncomeReportView } from './IncomeReportView';
+import { KarigarView } from './KarigarView';
 import { ManualNotificationView } from './ManualNotificationView';
 import { PWAInstallButton } from './PWAInstallButton';
+import { RatesAndUrgentView } from './RatesAndUrgentView';
 import {
   Customer,
   DailyScheduleEntry,
@@ -98,12 +109,17 @@ export function SettingsView({
   const [billPageOpen, setBillPageOpen] = useState(false);
   const [manualNotifyOpen, setManualNotifyOpen] = useState(false);
   const [adminPageOpen, setAdminPageOpen] = useState(false);
+  const [extraPage, setExtraPage] = useState<
+    null | 'karigar' | 'report' | 'expenses' | 'photos' | 'rates' | 'bagTag'
+  >(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isAdmin = isAdminEmail(profile.email);
+  const isUr = profile.language === 'ur';
 
   useBackHandler(billPageOpen, 'settings-bill', () => setBillPageOpen(false));
   useBackHandler(manualNotifyOpen, 'settings-manual-notify', () => setManualNotifyOpen(false));
   useBackHandler(adminPageOpen, 'settings-admin', () => setAdminPageOpen(false));
+  useBackHandler(Boolean(extraPage), 'settings-extra-page', () => setExtraPage(null));
   useBackHandler(editingProfile, 'settings-edit-profile', () => setEditingProfile(false));
   useBackHandler(Boolean(infoModal), 'settings-info-modal', () => setInfoModal(null));
 
@@ -261,6 +277,71 @@ export function SettingsView({
         t={t}
         profile={profile}
         onBack={() => setManualNotifyOpen(false)}
+      />
+    );
+  }
+
+  if (extraPage === 'karigar') {
+    return (
+      <KarigarView
+        uid={profile.uid}
+        lang={profile.language}
+        onBack={() => setExtraPage(null)}
+      />
+    );
+  }
+
+  if (extraPage === 'report') {
+    return (
+      <IncomeReportView
+        profile={profile}
+        orders={orders}
+        lang={profile.language}
+        onBack={() => setExtraPage(null)}
+      />
+    );
+  }
+
+  if (extraPage === 'expenses') {
+    return (
+      <ExpensesView
+        uid={profile.uid}
+        lang={profile.language}
+        onBack={() => setExtraPage(null)}
+      />
+    );
+  }
+
+  if (extraPage === 'photos') {
+    return (
+      <DesignPhotosView
+        uid={profile.uid}
+        lang={profile.language}
+        customers={customers}
+        onBack={() => setExtraPage(null)}
+      />
+    );
+  }
+
+  if (extraPage === 'rates') {
+    return (
+      <RatesAndUrgentView
+        uid={profile.uid}
+        lang={profile.language}
+        orders={orders}
+        onBack={() => setExtraPage(null)}
+      />
+    );
+  }
+
+  if (extraPage === 'bagTag') {
+    return (
+      <BagTagPrintView
+        profile={profile}
+        lang={profile.language}
+        customers={customers}
+        orders={orders}
+        onBack={() => setExtraPage(null)}
       />
     );
   }
@@ -610,6 +691,78 @@ export function SettingsView({
         </div>
         <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
       </button>
+
+      {/* Shop Tools Grouped Card */}
+      <section className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-2">
+        <p className="text-xs font-bold text-[#2E3A78] px-2 pt-1">
+          {isUr ? 'دکان کے ٹولز اور حساب کتاب' : 'Shop Tools & Hisab'}
+        </p>
+
+        <div className="divide-y divide-slate-100">
+          {(
+            [
+              {
+                key: 'karigar' as const,
+                icon: Users,
+                title: isUr ? 'کاریگر / اسٹاف حساب' : 'Karigar / Staff Hisab',
+                desc: isUr ? 'فی سوٹ اجرت، ادائیگی اور بقایا' : 'Per-suit wages, payments & balance',
+              },
+              {
+                key: 'report' as const,
+                icon: BarChart3,
+                title: isUr ? 'ماہانہ کمائی اور ادھار رپورٹ' : 'Income & Udhaar Report',
+                desc: isUr ? 'کل آمدنی، منافع اور ادھار ریمائنڈر' : 'Sales, net profit & WhatsApp reminders',
+              },
+              {
+                key: 'expenses' as const,
+                icon: Wallet,
+                title: isUr ? 'دکان کے خرچے' : 'Shop Expenses',
+                desc: isUr ? 'دھاگہ، بٹن، بکرم، بجلی اور کرایہ' : 'Thread, buttons, bukram, bills & rent',
+              },
+              {
+                key: 'photos' as const,
+                icon: ImageIcon,
+                title: isUr ? 'کپڑے / ڈیزائن فوٹو' : 'Fabric & Design Photos',
+                desc: isUr ? 'کسٹمر کے کپڑے یا ڈیزائن کی تصویریں محفوظ کریں' : 'Save customer fabric & style photos offline',
+              },
+              {
+                key: 'rates' as const,
+                icon: Tag,
+                title: isUr ? 'فکس ریٹ اور ارجنٹ آرڈرز' : 'Default Rates & Urgent',
+                desc: isUr ? 'سلائی ریٹ سیٹ کریں اور ارجنٹ آرڈر مارک کریں' : 'Auto stitching rates & urgent flags',
+              },
+              {
+                key: 'bagTag' as const,
+                icon: Scissors,
+                title: isUr ? 'تھیلے کی چھوٹی پرچی' : 'Bag Tag Print',
+                desc: isUr ? 'بڑے سیریل نمبر والی پرچی پرنٹ / PNG کریں' : 'Print bold serial tags for garment bags',
+              },
+            ] as const
+          ).map(({ key, icon: Icon, title, desc }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setExtraPage(key)}
+              className="w-full py-3.5 px-2 flex items-center justify-between gap-3 text-start hover:bg-slate-50/80 rounded-2xl transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#f4f7fc] text-[#2E3A78] flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-sm font-bold text-slate-900 block truncate">
+                    {title}
+                  </span>
+                  <span className="text-xs text-slate-500 block truncate">
+                    {desc}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Support & Info Card */}
       <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs divide-y divide-slate-100">

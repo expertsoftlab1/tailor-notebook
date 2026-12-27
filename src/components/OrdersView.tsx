@@ -5,6 +5,7 @@ import {
   Check,
   Edit3,
   FilePlus2,
+  Flame,
   Lock,
   Printer,
   Search,
@@ -19,6 +20,7 @@ import { formatDDMMYYYY } from '../utils/dailySchedule';
 interface OrdersViewProps {
   t: Translations;
   orders: Order[];
+  urgentOrderIds?: string[];
   onNewOrder: () => void;
   onEditOrder: (order: Order) => void;
   onPrintOrder: (order: Order) => void;
@@ -32,6 +34,7 @@ const STATUS_ORDER: OrderStatus[] = ['pending', 'stitching', 'ready', 'delivered
 export function OrdersView({
   t,
   orders,
+  urgentOrderIds = [],
   onNewOrder,
   onEditOrder,
   onPrintOrder,
@@ -46,7 +49,7 @@ export function OrdersView({
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return orders.filter((o) => {
+    const list = orders.filter((o) => {
       if (filter !== 'all' && o.status !== filter) return false;
       if (!q) return true;
       return (
@@ -56,7 +59,13 @@ export function OrdersView({
         String(o.orderNumber).includes(q)
       );
     });
-  }, [orders, filter, searchQuery]);
+    if (urgentOrderIds.length === 0) return list;
+    return [...list].sort((a, b) => {
+      const aUrg = a.status !== 'delivered' && urgentOrderIds.includes(a.id) ? 0 : 1;
+      const bUrg = b.status !== 'delivered' && urgentOrderIds.includes(b.id) ? 0 : 1;
+      return aUrg - bUrg;
+    });
+  }, [orders, filter, searchQuery, urgentOrderIds]);
 
   const handleShareReceipt = async (order: Order) => {
     const balance = Math.max(0, order.totalAmount - order.advancePaid);
@@ -185,18 +194,27 @@ export function OrdersView({
           {filtered.map((order) => {
             const balance = Math.max(0, order.totalAmount - order.advancePaid);
             const isDelivered = order.status === 'delivered';
+            const isUrgent = !isDelivered && urgentOrderIds.includes(order.id);
 
             return (
               <div
                 key={order.id}
-                className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4"
+                className={`bg-white rounded-2xl border p-5 shadow-xs space-y-4 ${
+                  isUrgent ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200/80'
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-mono font-semibold text-[#2E3A78] tabular-nums">
                         Order #{order.orderNumber}
                       </span>
+                      {isUrgent && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
+                          <Flame className="w-3 h-3" />
+                          URGENT
+                        </span>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span>{order.garmentType}</span>
                       <span aria-hidden="true">·</span>

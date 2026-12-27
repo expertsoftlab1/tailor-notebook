@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { auth, clearDriveAccessToken } from './firebase';
 import { TRANSLATIONS } from './i18n';
+import { loadDefaultRates, loadUrgentOrderIds } from './services/shopExtrasService';
 import {
   createCustomer,
   createDailyScheduleBatch,
@@ -703,6 +704,7 @@ function TailorAppShell() {
           <OrdersView
             t={t}
             orders={orders}
+            urgentOrderIds={loadUrgentOrderIds(user.uid)}
             onNewOrder={() => openNewOrder()}
             onEditOrder={openEditOrder}
             onPrintOrder={(order) => {
@@ -836,6 +838,7 @@ function TailorAppShell() {
           customers={customers}
           dailyEntries={dailyEntries}
           dailyLimit={profile.dailySuitLimit ?? 4}
+          defaultRates={loadDefaultRates(user.uid)}
           initialOrder={editingOrder}
           preselectedCustomer={preselectedCustomer}
           onClose={() => {

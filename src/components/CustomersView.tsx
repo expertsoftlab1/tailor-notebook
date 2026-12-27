@@ -28,7 +28,17 @@ export function CustomersView({
   onSelectCustomer,
 }: CustomersViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState<CustomerSortMode>('az');
+  const [sortMode, setSortMode] = useState<CustomerSortMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('etn_customer_sort_mode_v1');
+      if (saved === 'serial' || saved === 'az' || saved === 'za' || saved === 'newest') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'serial';
+  });
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -81,15 +91,22 @@ export function CustomersView({
   }, [customers, searchQuery, sortMode]);
 
   const cycleSort = () => {
-    setSortMode((prev) =>
-      prev === 'az'
-        ? 'za'
-        : prev === 'za'
-          ? 'newest'
-          : prev === 'newest'
-            ? 'serial'
-            : 'az',
-    );
+    setSortMode((prev) => {
+      const next: CustomerSortMode =
+        prev === 'serial'
+          ? 'az'
+          : prev === 'az'
+            ? 'za'
+            : prev === 'za'
+              ? 'newest'
+              : 'serial';
+      try {
+        window.localStorage.setItem('etn_customer_sort_mode_v1', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   const sortLabel =

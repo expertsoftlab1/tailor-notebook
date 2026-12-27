@@ -26,6 +26,7 @@ interface OrderFormModalProps {
   customers: Customer[];
   dailyEntries: DailyScheduleEntry[];
   dailyLimit: number;
+  defaultRates?: Record<string, number>;
   initialOrder: Order | null;
   preselectedCustomer: Customer | null;
   onClose: () => void;
@@ -51,6 +52,7 @@ export function OrderFormModal({
   customers,
   dailyEntries,
   dailyLimit,
+  defaultRates,
   initialOrder,
   preselectedCustomer,
   onClose,
@@ -77,9 +79,11 @@ export function OrderFormModal({
     initialOrder?.garmentType || 'Shalwar Kameez',
   );
   const [suitCount, setSuitCount] = useState(String(initialOrder?.suitCount || 1));
+  const initialDefaultRate = defaultRates?.['Shalwar Kameez'] ?? 2500;
   const [totalAmount, setTotalAmount] = useState(
-    String(initialOrder?.totalAmount ?? 2500),
+    String(initialOrder?.totalAmount ?? initialDefaultRate),
   );
+  const [manualAmountEdited, setManualAmountEdited] = useState(isEditing);
   const [advancePaid, setAdvancePaid] = useState(
     String(initialOrder?.advancePaid ?? 0),
   );
@@ -262,7 +266,12 @@ export function OrderFormModal({
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setGarmentType(preset)}
+                    onClick={() => {
+                      setGarmentType(preset);
+                      if (!isEditing && !manualAmountEdited && defaultRates?.[preset] !== undefined) {
+                        setTotalAmount(String(defaultRates[preset] * parsedSuitCount));
+                      }
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                       garmentType === preset
                         ? 'bg-[#2E3A78] text-white'
@@ -292,7 +301,15 @@ export function OrderFormModal({
                   min={1}
                   max={100}
                   value={suitCount}
-                  onChange={(e) => setSuitCount(e.target.value)}
+                  onChange={(e) => {
+                    const nextRaw = e.target.value;
+                    setSuitCount(nextRaw);
+                    const nextCount = Math.max(1, Math.min(100, Math.floor(Number(nextRaw) || 1)));
+                    if (!isEditing && !manualAmountEdited && defaultRates) {
+                      const rate = defaultRates[garmentType] ?? 2500;
+                      setTotalAmount(String(rate * nextCount));
+                    }
+                  }}
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
                 />
               </div>
@@ -385,7 +402,10 @@ export function OrderFormModal({
                   min={0}
                   max={10000000}
                   value={totalAmount}
-                  onChange={(e) => setTotalAmount(e.target.value)}
+                  onChange={(e) => {
+                    setTotalAmount(e.target.value);
+                    setManualAmountEdited(true);
+                  }}
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
                 />
               </div>
