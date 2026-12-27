@@ -18,6 +18,7 @@ import {
   planSuitAllocations,
 } from '../utils/dailySchedule';
 import { DateDisplayInput } from './DateDisplayInput';
+import { useBackHandler } from '../utils/backNavigation';
 
 interface OrderFormModalProps {
   t: Translations;
@@ -71,6 +72,7 @@ export function OrderFormModal({
   const [customerId, setCustomerId] = useState(defaultCustomer?.id || '');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
+  useBackHandler(pickerOpen, 'order-customer-picker', () => setPickerOpen(false));
   const [garmentType, setGarmentType] = useState(
     initialOrder?.garmentType || 'Shalwar Kameez',
   );

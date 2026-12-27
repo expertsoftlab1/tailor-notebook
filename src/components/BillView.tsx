@@ -23,6 +23,7 @@ import {
 } from '../utils/billParchiCanvas';
 import { formatDDMMYYYY } from '../utils/dailySchedule';
 import { DateDisplayInput } from './DateDisplayInput';
+import { useBackHandler } from '../utils/backNavigation';
 
 export interface BillCustomerRow {
   rowId: string;
@@ -355,6 +356,9 @@ export function BillView({
   const [customerSearch, setCustomerSearch] = useState('');
   const [busyAction, setBusyAction] = useState<'wa' | 'png' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useBackHandler(printPreviewOpen, 'bill-print-preview', () => setPrintPreviewOpen(false));
+  useBackHandler(Boolean(pickerTarget), 'bill-customer-picker', () => setPickerTarget(null));
 
   useEffect(() => {
     try {

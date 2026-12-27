@@ -26,6 +26,7 @@ import { Translations } from '../i18n';
 import { BackupImportResult } from '../services/tailorService';
 import { isAdminEmail } from '../services/subscriptionService';
 import { refreshAppForUpdates } from '../utils/appRefresh';
+import { useBackHandler } from '../utils/backNavigation';
 import { formatDateTimeDDMMYYYY, formatDDMMYYYY } from '../utils/dailySchedule';
 import { AdminPanelView } from './AdminPanelView';
 import { BillView } from './BillView';
@@ -99,6 +100,12 @@ export function SettingsView({
   const [adminPageOpen, setAdminPageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isAdmin = isAdminEmail(profile.email);
+
+  useBackHandler(billPageOpen, 'settings-bill', () => setBillPageOpen(false));
+  useBackHandler(manualNotifyOpen, 'settings-manual-notify', () => setManualNotifyOpen(false));
+  useBackHandler(adminPageOpen, 'settings-admin', () => setAdminPageOpen(false));
+  useBackHandler(editingProfile, 'settings-edit-profile', () => setEditingProfile(false));
+  useBackHandler(Boolean(infoModal), 'settings-info-modal', () => setInfoModal(null));
 
   const initials = (profile.displayName || profile.email || 'T')
     .trim()

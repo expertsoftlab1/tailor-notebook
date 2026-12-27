@@ -70,6 +70,11 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { AppRefreshButton } from './components/AppRefreshButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { buildParchiData, sendParchiPngViaWhatsApp } from './utils/parchiCanvas';
+import {
+  ensureBackGuard,
+  popTopBackHandler,
+  useBackHandler,
+} from './utils/backNavigation';
 
 type ActiveTab = 'home' | 'daily' | 'customers' | 'orders' | 'settings';
 
@@ -109,7 +114,14 @@ function TailorAppShell() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [exitToast, setExitToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const lastBackPressRef = useRef<number>(0);
+  const activeTabRef = useRef<ActiveTab>(activeTab);
+  const langRef = useRef<'en' | 'ur'>('en');
+  activeTabRef.current = activeTab;
+  langRef.current = profile?.language === 'ur' ? 'ur' : 'en';
 
   if (asyncError) {
     throw asyncError;
@@ -246,6 +258,84 @@ function TailorAppShell() {
       }
     };
   }, [keepScreenOn]);
+
+  // Register back handlers for App-level views & modals (LIFO priority)
+  useBackHandler(
+    Boolean(selectedCustomerId && activeTab === 'customers' && !customerFormOpen),
+    'app-customer-details',
+    () => setSelectedCustomerId(null),
+  );
+  useBackHandler(customerFormOpen, 'app-customer-form', () => {
+    setCustomerFormOpen(false);
+    setEditingCustomer(null);
+  });
+  useBackHandler(orderModalOpen, 'app-order-modal', () => {
+    setOrderModalOpen(false);
+    setEditingOrder(null);
+    setPreselectedCustomer(null);
+  });
+  useBackHandler(Boolean(printTarget), 'app-print-modal', () => setPrintTarget(null));
+  useBackHandler(Boolean(notifyTarget), 'app-notify-modal', () => setNotifyTarget(null));
+  useBackHandler(Boolean(driveConfirmInfo), 'app-drive-confirm', () => {
+    if (!driveSyncing) setDriveConfirmInfo(null);
+  });
+
+  // Intercept Android hardware / gesture Back button so the app navigates back instead of closing
+  useEffect(() => {
+    if (!authReady || !uid) return;
+    ensureBackGuard();
+
+    const handleFirstInteraction = () => ensureBackGuard();
+    window.addEventListener('pointerdown', handleFirstInteraction, { passive: true });
+
+    const handlePopState = () => {
+      // 1. Close topmost open modal, sub-page, form, or customer detail view
+      if (popTopBackHandler()) {
+        window.history.pushState({ etnGuard: true }, '');
+        return;
+      }
+
+      // 2. Return from any other tab back to Home
+      if (activeTabRef.current !== 'home') {
+        setSelectedCustomerId(null);
+        setActiveTab('home');
+        window.history.pushState({ etnGuard: true }, '');
+        return;
+      }
+
+      // 3. Double-back within 2 seconds on Home exits naturally
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        window.history.back();
+        return;
+      }
+
+      lastBackPressRef.current = now;
+      setExitToast(
+        langRef.current === 'ur'
+          ? 'ایپ بند کرنے کے لیے دوبارہ بیک دبائیں'
+          : 'Press back again to exit',
+      );
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+      exitTimerRef.current = window.setTimeout(() => {
+        setExitToast(null);
+        exitTimerRef.current = null;
+      }, 2000);
+      window.history.pushState({ etnGuard: true }, '');
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('popstate', handlePopState);
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [authReady, uid]);
 
   if (!authReady) {
     return (
@@ -881,6 +971,12 @@ function TailorAppShell() {
             <CloudUpload className="w-4 h-4 text-rose-600 shrink-0" />
           )}
           <span>{driveToast.text}</span>
+        </div>
+      )}
+
+      {exitToast && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl shadow-lg bg-slate-900/95 text-white text-xs font-medium whitespace-nowrap no-print">
+          {exitToast}
         </div>
       )}
 

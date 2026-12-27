@@ -27,6 +27,7 @@ import {
   planSuitAllocations,
 } from '../utils/dailySchedule';
 import { DateDisplayInput } from './DateDisplayInput';
+import { useBackHandler } from '../utils/backNavigation';
 
 interface DailyRegisterViewProps {
   t: Translations;
@@ -85,6 +86,12 @@ export function DailyRegisterView({
   const [editError, setEditError] = useState('');
   const [submittingEdit, setSubmittingEdit] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useBackHandler(addModalOpen, 'daily-add-modal', () => setAddModalOpen(false));
+  useBackHandler(Boolean(editingEntry), 'daily-edit-modal', () => {
+    setEditingEntry(null);
+    setConfirmDeleteId(null);
+  });
 
   const loadMap = useMemo(() => getDateLoadMap(entries), [entries]);
   const summary = useMemo(
