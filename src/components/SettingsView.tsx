@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  Bell,
   Check,
   ChevronRight,
   CloudUpload,
@@ -28,6 +29,7 @@ import { refreshAppForUpdates } from '../utils/appRefresh';
 import { formatDateTimeDDMMYYYY, formatDDMMYYYY } from '../utils/dailySchedule';
 import { AdminPanelView } from './AdminPanelView';
 import { BillView } from './BillView';
+import { ManualNotificationView } from './ManualNotificationView';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   Customer,
@@ -93,6 +95,7 @@ export function SettingsView({
   const [refreshingApp, setRefreshingApp] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
   const [billPageOpen, setBillPageOpen] = useState(false);
+  const [manualNotifyOpen, setManualNotifyOpen] = useState(false);
   const [adminPageOpen, setAdminPageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isAdmin = isAdminEmail(profile.email);
@@ -241,6 +244,16 @@ export function SettingsView({
         customers={customers}
         orders={orders}
         onBack={() => setBillPageOpen(false)}
+      />
+    );
+  }
+
+  if (manualNotifyOpen) {
+    return (
+      <ManualNotificationView
+        t={t}
+        profile={profile}
+        onBack={() => setManualNotifyOpen(false)}
       />
     );
   }
@@ -563,6 +576,28 @@ export function SettingsView({
             </span>
             <span className="text-xs text-slate-500 block truncate">
               {t.settings.billDesc}
+            </span>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0 rtl:rotate-180" />
+      </button>
+
+      {/* Manual Notification Entry */}
+      <button
+        type="button"
+        onClick={() => setManualNotifyOpen(true)}
+        className="w-full bg-white hover:bg-slate-50/80 rounded-3xl border border-slate-200/80 px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start shadow-xs transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#f4f7fc] text-[#2E3A78] flex items-center justify-center shrink-0">
+            <Bell className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-sm font-bold text-slate-900 block truncate">
+              {t.settings.notification}
+            </span>
+            <span className="text-xs text-slate-500 block truncate">
+              {t.settings.notificationDesc}
             </span>
           </div>
         </div>

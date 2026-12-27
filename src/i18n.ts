@@ -279,6 +279,8 @@ export interface Translations {
     refreshOffline: string;
     bill: string;
     billDesc: string;
+    notification: string;
+    notificationDesc: string;
     contactUs: string;
     contactTeamTitle: string;
     contactTeamSubtitle: string;
@@ -333,6 +335,16 @@ export interface Translations {
     printNowBtn: string;
     savePngBtn: string;
     pngReadyHint: string;
+  };
+  manualNotify: {
+    backToSettings: string;
+    customerInfoTitle: string;
+    manualNamePlaceholder: string;
+    phoneOptional: string;
+    serialOptional: string;
+    printBtn: string;
+    savePngBtn: string;
+    whatsappBtn: string;
   };
   driveSync: {
     confirmTitle: string;
@@ -756,6 +768,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshOffline: 'Connect to internet to check updates',
       bill: 'Bill',
       billDesc: 'Combine 2 or more customers into a single bill',
+      notification: 'Notification',
+      notificationDesc: 'Send or print manual notifications for unsaved customers',
       contactUs: 'Contact Us',
       contactTeamTitle: 'Contact Our Support Team',
       contactTeamSubtitle: 'If you have any question. Please feel free to contact us.',
@@ -810,6 +824,16 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       printNowBtn: 'Print Now',
       savePngBtn: 'Save PNG',
       pngReadyHint: 'Bill Parchi PNG downloaded and ready — attach or paste in WhatsApp.',
+    },
+    manualNotify: {
+      backToSettings: 'Settings',
+      customerInfoTitle: 'Customer Details (Manual)',
+      manualNamePlaceholder: 'Type customer name',
+      phoneOptional: 'WhatsApp Number (Optional)',
+      serialOptional: 'Serial # (Optional)',
+      printBtn: 'Print',
+      savePngBtn: 'Save PNG',
+      whatsappBtn: 'WhatsApp',
     },
     driveSync: {
       confirmTitle: 'Update Google Drive Backup?',
@@ -1235,6 +1259,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       refreshOffline: 'نئی اپڈیٹ کے لیے انٹرنیٹ آن کریں',
       bill: 'بل (Bill)',
       billDesc: '2 یا زیادہ گاہکوں کا ایک ہی صفحے پر مشترکہ بل بنائیں',
+      notification: 'نوٹیفکیشن (Notification)',
+      notificationDesc: 'بغیر سیو گاہک کا نام لکھ کر واٹس ایپ یا پرنٹ نکالیں',
       contactUs: 'ہم سے رابطہ کریں',
       contactTeamTitle: 'ہماری سپورٹ ٹیم سے رابطہ کریں',
       contactTeamSubtitle: 'اگر آپ کا کوئی سوال ہو تو بلا جھجھک ہم سے رابطہ کریں۔',
@@ -1289,6 +1315,16 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       printNowBtn: 'پرنٹ کریں',
       savePngBtn: 'تصویر محفوظ کریں',
       pngReadyHint: 'بل پرچی PNG ڈاؤن لوڈ ہو گئی ہے — واٹس ایپ چیٹ میں بھیجیں۔',
+    },
+    manualNotify: {
+      backToSettings: 'سیٹنگز',
+      customerInfoTitle: 'گاہک کی تفصیل (خود لکھیں)',
+      manualNamePlaceholder: 'گاہک کا نام لکھیں',
+      phoneOptional: 'واٹس ایپ نمبر (اختیاری)',
+      serialOptional: 'سیریل نمبر (اختیاری)',
+      printBtn: 'پرنٹ',
+      savePngBtn: 'تصویر محفوظ',
+      whatsappBtn: 'واٹس ایپ',
     },
     driveSync: {
       confirmTitle: 'گوگل ڈرائیو بیک اپ اپڈیٹ کریں؟',
