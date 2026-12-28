@@ -39,9 +39,7 @@ export const WORKSPACE_SCOPES = [
 ] as const;
 
 export const googleProvider = new GoogleAuthProvider();
-for (const scope of WORKSPACE_SCOPES) {
-  googleProvider.addScope(scope);
-}
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // In-memory OAuth access token cache only (never stored in localStorage/sessionStorage)
 let cachedDriveAccessToken: string | null = null;

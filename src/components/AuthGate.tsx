@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { signInWithPopup } from 'firebase/auth';
 import { BookOpen, ClipboardCheck, Cloud, Ruler, Scissors } from 'lucide-react';
-import { auth, googleProvider, setDriveAccessToken } from '../firebase';
+import { auth, googleProvider } from '../firebase';
 
 export function AuthGate() {
   const [loading, setLoading] = useState(false);
@@ -11,14 +11,20 @@ export function AuthGate() {
     setLoading(true);
     setError(null);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      if (credential?.accessToken) {
-        setDriveAccessToken(credential.accessToken);
-      }
+      await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sign in right now.';
-      setError(msg);
+      const code =
+        typeof err === 'object' && err && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setError('Sign-in was cancelled. Please try again.');
+      } else if (code === 'auth/popup-blocked') {
+        setError('Browser blocked the sign-in popup. Please allow popups and try again.');
+      } else {
+        const msg = err instanceof Error ? err.message : 'Unable to sign in right now.';
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
