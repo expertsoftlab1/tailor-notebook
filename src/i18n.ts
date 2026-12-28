@@ -836,13 +836,13 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       whatsappBtn: 'WhatsApp',
     },
     driveSync: {
-      confirmTitle: 'Update Google Drive Backup?',
+      confirmTitle: 'Sync Cloud Backup?',
       confirmBody:
-        'Sync and update your backup file in your personal Google Drive with your latest merged records?',
-      confirmButton: 'Sync & Save to Drive',
-      syncedSuccess: 'Synced to your Google Drive',
-      offlineError: 'Connect to the internet to sync with Google Drive.',
-      authCancelled: 'Google Drive permission is needed to sync your backup.',
+        'Merge and save your latest customers, orders, and daily register securely to your private cloud account?',
+      confirmButton: 'Sync Now',
+      syncedSuccess: 'Synced to your private cloud backup',
+      offlineError: 'Connect to the internet to sync your cloud backup.',
+      authCancelled: 'Could not sync right now. Please check your internet and try again.',
     },
     subscription: {
       trialBannerPrefix: 'Free Trial',
@@ -1327,13 +1327,13 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       whatsappBtn: 'واٹس ایپ',
     },
     driveSync: {
-      confirmTitle: 'گوگل ڈرائیو بیک اپ اپڈیٹ کریں؟',
+      confirmTitle: 'کلاؤڈ بیک اپ سنک کریں؟',
       confirmBody:
-        'کیا آپ اپنا تمام ریکارڈ اپنی ذاتی گوگل ڈرائیو میں محفوظ اور اپڈیٹ کرنا چاہتے ہیں؟',
-      confirmButton: 'گوگل ڈرائیو میں محفوظ کریں',
-      syncedSuccess: 'آپ کی گوگل ڈرائیو میں محفوظ ہو گیا',
-      offlineError: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے انٹرنیٹ آن کریں۔',
-      authCancelled: 'گوگل ڈرائیو میں محفوظ کرنے کے لیے اجازت درکار ہے۔',
+        'کیا آپ اپنے تازہ کسٹمرز، آرڈرز اور روزانہ رجسٹر کو اپنے ذاتی کلاؤڈ اکاؤنٹ میں محفوظ اور اپڈیٹ کرنا چاہتے ہیں؟',
+      confirmButton: 'ابھی سنک کریں',
+      syncedSuccess: 'آپ کا ریکارڈ کلاؤڈ میں محفوظ ہو گیا',
+      offlineError: 'کلاؤڈ بیک اپ سنک کرنے کے لیے انٹرنیٹ آن کریں۔',
+      authCancelled: 'ابھی سنک نہیں ہو سکا، براہِ کرم انٹرنیٹ چیک کرکے دوبارہ کوشش کریں۔',
     },
     subscription: {
       trialBannerPrefix: 'فری ٹرائل',

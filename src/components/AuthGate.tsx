@@ -74,9 +74,9 @@ export function AuthGate() {
                 <Cloud className="w-4 h-4 text-indigo-100" />
               </div>
               <div>
-                <p className="text-sm font-semibold">Google Drive Backup</p>
+                <p className="text-sm font-semibold">Private Cloud Backup</p>
                 <p className="text-xs text-indigo-100/75">
-                  Your customer book stays safely backed up to your own Google Drive across devices.
+                  Your customer book stays safely backed up to your private account across devices.
                 </p>
               </div>
             </div>

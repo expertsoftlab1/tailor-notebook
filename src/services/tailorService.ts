@@ -1,20 +1,18 @@
-import { GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
+import { User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromServer,
   query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
-import {
-  auth,
-  clearDriveAccessToken,
-  db,
-  getDriveAccessToken,
-  setDriveAccessToken,
-  WORKSPACE_SCOPES,
-} from '../firebase';
+import { auth, db } from '../firebase';
 import {
   AVATAR_COLORS,
   Customer,
@@ -39,14 +37,7 @@ import {
   StyleOptions,
   UserProfile,
 } from '../types';
-import {
-  createDriveBackupFile,
-  downloadDriveBackup,
-  DriveAuthError,
-  findDriveBackupFile,
-  mergeVaults,
-  updateDriveBackupFile,
-} from './googleDriveSync';
+import { mergeVaults } from './googleDriveSync';
 import {
   extractMillis,
   hydrateCustomer,
@@ -443,67 +434,111 @@ async function migrateLegacyFirestoreFromServer(
   }
 }
 
-async function syncNonDestructiveOnAuth(uid: string): Promise<void> {
-  const token = getDriveAccessToken();
-  if (!token) return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+const RULE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const RULE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  let vault = await getVault(uid);
-  if (!vault) return;
-
-  try {
-    const remoteMeta = await findDriveBackupFile(token);
-    if (remoteMeta) {
-      const remoteVault = await downloadDriveBackup(token, remoteMeta.id);
-      if (remoteVault) {
-        const merged = mergeVaults(vault, remoteVault);
-        await commitVault(merged);
-        vault = merged;
-      }
-      return;
-    }
-
-    const hasRecordsToPreserve =
-      vault.customers.length > 0 ||
-      vault.orders.length > 0 ||
-      vault.dailySchedule.length > 0 ||
-      Boolean(vault.profile.shopSubName || vault.profile.shopAddress || vault.profile.phone);
-
-    if (hasRecordsToPreserve) {
-      const nowIso = new Date().toISOString().slice(0, 64);
-      const stamped: LocalVaultState = {
-        ...vault,
-        profile: {
-          ...vault.profile,
-          lastBackupAt: nowIso,
-        },
-        lastDriveSyncAt: nowIso,
-      };
-      await createDriveBackupFile(token, stamped);
-      await commitVault(stamped);
-    }
-  } catch (err) {
-    if (err instanceof DriveAuthError) {
-      clearDriveAccessToken();
-    }
-  }
+function isRuleSafeId(id: string): boolean {
+  return RULE_ID_RE.test(id);
 }
 
-async function acquireFreshDriveToken(emailHint?: string | null): Promise<string | null> {
-  const scopedProvider = new GoogleAuthProvider();
-  for (const scope of WORKSPACE_SCOPES) {
-    scopedProvider.addScope(scope);
+function buildRuleSafeExtraMeasurements(
+  raw?: ExtraMeasurements,
+): Record<string, string> {
+  if (!raw) return {};
+  const allowed: (keyof ExtraMeasurements)[] = [
+    'shirtLength', 'chest', 'waist', 'shoulder', 'sleeve', 'collar', 'cuff',
+    'pantLength', 'pantWaist', 'hip', 'thigh', 'knee', 'bottom',
+    'coatLength', 'halfBack', 'crossFront', 'armhole',
+    'kameezLength', 'damman', 'chaak', 'arm', 'mori',
+    'neckFront', 'neckBack', 'shalwarLength', 'pancha',
+  ];
+  const out: Record<string, string> = {};
+  for (const key of allowed) {
+    const val = raw[key];
+    if (typeof val === 'string' && val.length > 0) {
+      out[key] = clampStr(val, 16);
+    }
   }
-  if (emailHint) {
-    scopedProvider.setCustomParameters({ login_hint: emailHint });
+  return out;
+}
+
+function buildRuleSafeExtraStyleOptions(
+  raw?: ExtraStyleOptions,
+): Record<string, string> {
+  if (!raw) return {};
+  const allowed: (keyof ExtraStyleOptions)[] = [
+    'psCollarType', 'psCuffStyle', 'psShirtFitting', 'psShirtPocket',
+    'psPantPleats', 'psPantPocket', 'psBackPocket',
+    'coatStyle', 'coatButtons', 'coatLapel', 'coatVent',
+    'ladiesNeck', 'ladiesBottom', 'ladiesDupatta', 'ladiesZip', 'ladiesInner',
+  ];
+  const out: Record<string, string> = {};
+  for (const key of allowed) {
+    const val = raw[key];
+    if (typeof val === 'string' && val.length > 0) {
+      out[key] = clampStr(val, 40);
+    }
   }
-  const result = await signInWithPopup(auth, scopedProvider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  const token = credential?.accessToken || null;
-  if (token) {
-    setDriveAccessToken(token);
-  }
-  return token;
+  return out;
+}
+
+function buildRuleSafeCustomerPayload(
+  uid: string,
+  c: SerializedCustomer,
+  isCreate: boolean,
+  existingCreatedAt?: unknown,
+  existingCustomerNumber?: unknown,
+) {
+  const safeNum =
+    !isCreate &&
+    typeof existingCustomerNumber === 'number' &&
+    Number.isInteger(existingCustomerNumber) &&
+    existingCustomerNumber >= 1 &&
+    existingCustomerNumber <= 10000000
+      ? existingCustomerNumber
+      : Math.max(1, Math.min(10000000, Math.floor(Number(c.customerNumber) || 1)));
+
+  const m = sanitizeMeasurements(c.measurements);
+  const cleanMeasurements: Record<string, string> = {
+    qameezLength: clampStr(m.qameezLength, 16),
+    arm: clampStr(m.arm, 16),
+    shoulder: clampStr(m.shoulder, 16),
+    throat: clampStr(m.throat, 16),
+    chest: clampStr(m.chest, 16),
+    fitting: clampStr(m.fitting, 16),
+    ghera: clampStr(m.ghera, 16),
+    shalwar: clampStr(m.shalwar, 16),
+    pancha: clampStr(m.pancha, 16),
+    cuffWidth: clampStr(m.cuffWidth, 16),
+    cuffHeight: clampStr(m.cuffHeight, 16),
+  };
+  if (m.shirt) cleanMeasurements.shirt = clampStr(m.shirt, 16);
+
+  const extraM = buildRuleSafeExtraMeasurements(c.extraMeasurements);
+  const extraO = buildRuleSafeExtraStyleOptions(c.extraStyleOptions);
+  const hasExistingTs = !isCreate && existingCreatedAt instanceof Timestamp;
+
+  const base: Record<string, unknown> = {
+    ownerId: uid,
+    customerNumber: safeNum,
+    serialNumber: clampStr(c.serialNumber, 30) || String(safeNum),
+    name: clampStr(c.name, 100) || 'Customer',
+    nick: clampStr(c.nick, 80),
+    address: clampStr(c.address, 200),
+    phone: clampStr(c.phone, 30),
+    avatarColor: clampStr(c.avatarColor, 32) || AVATAR_COLORS[0],
+    garmentCategory: sanitizeGarmentCategory(c.garmentCategory),
+    measurements: cleanMeasurements,
+    styleFlags: sanitizeStyleFlags(c.styleFlags),
+    styleOptions: sanitizeStyleOptions(c.styleOptions),
+    extraInfo: clampStr(c.extraInfo, 1000),
+    createdAt: hasExistingTs ? existingCreatedAt : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (Object.keys(extraM).length > 0) base.extraMeasurements = extraM;
+  if (Object.keys(extraO).length > 0) base.extraStyleOptions = extraO;
+  return base;
 }
 
 export type DriveSyncResult =
@@ -523,6 +558,22 @@ export type DriveSyncResult =
   | { status: 'offline' }
   | { status: 'auth_cancelled' };
 
+async function runWithConcurrency<T>(
+  items: T[],
+  limitCount: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let idx = 0;
+  const runners = Array.from({ length: Math.min(limitCount, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = idx++;
+      await worker(items[current]);
+    }
+  });
+  await Promise.all(runners);
+}
+
 export async function syncUserToGoogleDrive(
   user: User,
   options?: { confirmedOverwrite?: boolean },
@@ -530,95 +581,371 @@ export async function syncUserToGoogleDrive(
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { status: 'offline' };
   }
-
-  let vault = (await getVault(user.uid)) || createEmptyVault(user);
-  // Always pull & merge any newer records written by older APK/devices in Firestore when manually syncing
-  vault = await migrateLegacyFirestoreFromServer(user, vault, true);
-
-  let token = getDriveAccessToken();
-  if (!token) {
-    try {
-      token = await acquireFreshDriveToken(user.email);
-    } catch {
-      return { status: 'auth_cancelled' };
-    }
-  }
-  if (!token) {
+  if (!user.emailVerified) {
     return { status: 'auth_cancelled' };
   }
 
-  const runWithToken = async (activeToken: string, canRetryAuth: boolean): Promise<DriveSyncResult> => {
-    try {
-      const existingFile = await findDriveBackupFile(activeToken);
-      if (!existingFile) {
-        const nowIso = new Date().toISOString().slice(0, 64);
-        const nextVault: LocalVaultState = {
-          ...vault,
-          profile: {
-            ...vault.profile,
-            lastBackupAt: nowIso,
-          },
-          lastDriveSyncAt: nowIso,
-        };
-        await createDriveBackupFile(activeToken, nextVault);
-        await commitVault(nextVault);
-        return {
-          status: 'synced',
-          customersCount: nextVault.customers.length,
-          ordersCount: nextVault.orders.length,
-          dailyCount: nextVault.dailySchedule.length,
-          createdNew: true,
-        };
-      }
+  const uid = user.uid;
+  let vault = (await getVault(uid)) || createEmptyVault(user);
 
-      const remoteVault = await downloadDriveBackup(activeToken, existingFile.id);
-      const merged = remoteVault ? mergeVaults(vault, remoteVault) : vault;
-      await commitVault(merged);
-      vault = merged;
+  // 1. Fetch user's private Firestore cloud snapshot
+  const userRef = doc(db, 'users', uid);
+  const userSnap = await getDocFromServer(userRef);
+  const remoteExists = userSnap.exists();
 
-      if (!options?.confirmedOverwrite) {
-        return {
-          status: 'needs_confirmation',
-          customersCount: merged.customers.length,
-          ordersCount: merged.orders.length,
-          dailyCount: merged.dailySchedule.length,
-        };
-      }
+  const remoteCustomersMap = new Map<string, { raw: Record<string, unknown>; updatedAtMs: number }>();
+  const remoteOrdersMap = new Map<string, { raw: Record<string, unknown>; updatedAtMs: number }>();
+  const remoteDailyMap = new Map<string, { raw: Record<string, unknown>; updatedAtMs: number }>();
 
-      const nowIso = new Date().toISOString().slice(0, 64);
-      const finalVault: LocalVaultState = {
-        ...merged,
-        profile: {
-          ...merged.profile,
-          lastBackupAt: nowIso,
-        },
-        lastDriveSyncAt: nowIso,
-      };
-      await updateDriveBackupFile(activeToken, existingFile.id, finalVault);
-      await commitVault(finalVault);
-      return {
-        status: 'synced',
-        customersCount: finalVault.customers.length,
-        ordersCount: finalVault.orders.length,
-        dailyCount: finalVault.dailySchedule.length,
-        createdNew: false,
-      };
-    } catch (err) {
-      if (err instanceof DriveAuthError && canRetryAuth) {
-        clearDriveAccessToken();
-        try {
-          const fresh = await acquireFreshDriveToken(user.email);
-          if (!fresh) return { status: 'auth_cancelled' };
-          return runWithToken(fresh, false);
-        } catch {
-          return { status: 'auth_cancelled' };
-        }
-      }
-      throw err;
+  let merged = vault;
+  if (remoteExists) {
+    const [custSnap, ordSnap, dailySnap] = await Promise.all([
+      getDocsFromServer(
+        query(collection(db, 'users', uid, 'customers'), where('ownerId', '==', uid)),
+      ),
+      getDocsFromServer(
+        query(collection(db, 'users', uid, 'orders'), where('ownerId', '==', uid)),
+      ),
+      getDocsFromServer(
+        query(collection(db, 'users', uid, 'dailySchedule'), where('ownerId', '==', uid)),
+      ),
+    ]);
+
+    const legacyProfile = normalizeLegacyProfile(
+      uid,
+      user.email || '',
+      userSnap.data() as Record<string, unknown>,
+    );
+    const legacyCustomers: SerializedCustomer[] = [];
+    for (const d of custSnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      const norm = normalizeLegacyCustomer(uid, d.id, raw);
+      remoteCustomersMap.set(d.id, { raw, updatedAtMs: norm.updatedAtMs });
+      legacyCustomers.push(norm);
     }
-  };
+    const legacyOrders: SerializedOrder[] = [];
+    for (const d of ordSnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      const norm = normalizeLegacyOrder(uid, d.id, raw);
+      remoteOrdersMap.set(d.id, { raw, updatedAtMs: norm.updatedAtMs });
+      legacyOrders.push(norm);
+    }
+    const legacyDaily: SerializedDailyEntry[] = [];
+    for (const d of dailySnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      const norm = normalizeLegacyDailyEntry(uid, d.id, raw);
+      remoteDailyMap.set(d.id, { raw, updatedAtMs: norm.updatedAtMs });
+      legacyDaily.push(norm);
+    }
 
-  return runWithToken(token, true);
+    const remoteVault: LocalVaultState = {
+      version: 1,
+      uid,
+      profile: legacyProfile,
+      customers: legacyCustomers,
+      orders: legacyOrders,
+      dailySchedule: legacyDaily,
+      deleted: { customers: {}, orders: {}, dailySchedule: {} },
+      migratedFromFirestore: true,
+      firestoreSyncVersion: CURRENT_FIRESTORE_SYNC_VERSION,
+      lastDriveSyncAt: '',
+    };
+
+    merged = mergeVaults(vault, remoteVault);
+    merged.migratedFromFirestore = true;
+    merged.firestoreSyncVersion = CURRENT_FIRESTORE_SYNC_VERSION;
+    await commitVault(merged);
+  }
+
+  if (remoteExists && !options?.confirmedOverwrite) {
+    return {
+      status: 'needs_confirmation',
+      customersCount: merged.customers.length,
+      ordersCount: merged.orders.length,
+      dailyCount: merged.dailySchedule.length,
+    };
+  }
+
+  // 2. Ensure parent user profile document exists first
+  const nowIso = new Date().toISOString().slice(0, 64);
+  const safeNextCustomerSeq = Math.max(
+    1,
+    Math.min(10000000, Math.floor(Number(merged.profile.nextCustomerSeq) || 1)),
+  );
+  const safeNextOrderSeq = Math.max(
+    1,
+    Math.min(10000000, Math.floor(Number(merged.profile.nextOrderSeq) || 1)),
+  );
+
+  if (!remoteExists) {
+    await setDoc(userRef, {
+      uid,
+      email: clampStr(merged.profile.email || user.email || '', 254),
+      displayName: clampStr(merged.profile.displayName || user.displayName || 'Master Tailor', 100),
+      shopName: clampStr(merged.profile.shopName || 'Expert Tailor NoteBook', 120),
+      shopSubName: clampStr(merged.profile.shopSubName || '', 160),
+      shopAddress: clampStr(merged.profile.shopAddress || '', 200),
+      phone: clampStr(merged.profile.phone || '', 30),
+      language: merged.profile.language === 'ur' ? 'ur' : 'en',
+      unit: merged.profile.unit === 'cm' ? 'cm' : 'in',
+      keepScreenOn: Boolean(merged.profile.keepScreenOn),
+      dailySuitLimit: Math.max(1, Math.min(50, Math.floor(Number(merged.profile.dailySuitLimit) || 4))),
+      nextCustomerSeq: safeNextCustomerSeq,
+      nextOrderSeq: safeNextOrderSeq,
+      lastBackupAt: nowIso,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    const existingData = userSnap.data() as Record<string, unknown>;
+    await updateDoc(userRef, {
+      displayName: clampStr(merged.profile.displayName || user.displayName || 'Master Tailor', 100),
+      shopName: clampStr(merged.profile.shopName || 'Expert Tailor NoteBook', 120),
+      shopSubName: clampStr(merged.profile.shopSubName || '', 160),
+      shopAddress: clampStr(merged.profile.shopAddress || '', 200),
+      phone: clampStr(merged.profile.phone || '', 30),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(userRef, {
+      language: merged.profile.language === 'ur' ? 'ur' : 'en',
+      unit: merged.profile.unit === 'cm' ? 'cm' : 'in',
+      keepScreenOn: Boolean(merged.profile.keepScreenOn),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(userRef, {
+      dailySuitLimit: Math.max(1, Math.min(50, Math.floor(Number(merged.profile.dailySuitLimit) || 4))),
+      updatedAt: serverTimestamp(),
+    });
+    const remoteCustSeq = Number(existingData.nextCustomerSeq) || 1;
+    const remoteOrdSeq = Number(existingData.nextOrderSeq) || 1;
+    if (safeNextCustomerSeq > remoteCustSeq) {
+      await updateDoc(userRef, {
+        nextCustomerSeq: safeNextCustomerSeq,
+        lastBackupAt: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (safeNextOrderSeq > remoteOrdSeq) {
+      await updateDoc(userRef, {
+        nextOrderSeq: safeNextOrderSeq,
+        lastBackupAt: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  // 3. Delete tombstoned orders first (before deleting any referenced customers)
+  const deletedOrderIds = Object.entries(merged.deleted?.orders || {}).filter(
+    ([id, ts]) => {
+      const rem = remoteOrdersMap.get(id);
+      return Boolean(rem && isRuleSafeId(id) && ts >= rem.updatedAtMs);
+    },
+  );
+  await runWithConcurrency(deletedOrderIds, 6, async ([id]) => {
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'orders', id));
+      remoteOrdersMap.delete(id);
+    } catch {
+      // ignore single failed delete
+    }
+  });
+
+  // 4. Push customers first (orders require parent customer doc to exist on create)
+  const syncedCustomerIds = new Set<string>(remoteCustomersMap.keys());
+  const customersToPush = merged.customers.filter((c) => {
+    if (!isRuleSafeId(c.id)) return false;
+    const rem = remoteCustomersMap.get(c.id);
+    if (!rem) return true;
+    return (c.updatedAtMs || 0) > (rem.updatedAtMs || 0);
+  });
+
+  await runWithConcurrency(customersToPush, 6, async (c) => {
+    const rem = remoteCustomersMap.get(c.id);
+    const ref = doc(db, 'users', uid, 'customers', c.id);
+    try {
+      if (!rem) {
+        const payload = buildRuleSafeCustomerPayload(uid, c, true);
+        await setDoc(ref, payload);
+      } else {
+        const payload = buildRuleSafeCustomerPayload(
+          uid,
+          c,
+          false,
+          rem.raw.createdAt,
+          rem.raw.customerNumber,
+        );
+        const updateFields: Record<string, unknown> = {
+          customerNumber: payload.customerNumber,
+          serialNumber: payload.serialNumber,
+          name: payload.name,
+          nick: payload.nick,
+          address: payload.address,
+          phone: payload.phone,
+          avatarColor: payload.avatarColor,
+          garmentCategory: payload.garmentCategory,
+          measurements: payload.measurements,
+          styleFlags: payload.styleFlags,
+          styleOptions: payload.styleOptions,
+          extraInfo: payload.extraInfo,
+          createdAt: payload.createdAt,
+          updatedAt: serverTimestamp(),
+        };
+        if (payload.extraMeasurements) updateFields.extraMeasurements = payload.extraMeasurements;
+        if (payload.extraStyleOptions) updateFields.extraStyleOptions = payload.extraStyleOptions;
+        await updateDoc(ref, updateFields);
+      }
+      syncedCustomerIds.add(c.id);
+    } catch (err) {
+      console.error('Customer cloud sync skipped:', c.id, err);
+    }
+  });
+
+  // 5. Push orders (only if referenced customer exists on cloud; skip updating delivered cloud orders)
+  const ordersToPush = merged.orders.filter((o) => {
+    if (!isRuleSafeId(o.id) || !isRuleSafeId(o.customerId)) return false;
+    const rem = remoteOrdersMap.get(o.id);
+    if (!rem) return syncedCustomerIds.has(o.customerId);
+    if (rem.raw.status === 'delivered') return false;
+    return (o.updatedAtMs || 0) > (rem.updatedAtMs || 0);
+  });
+
+  await runWithConcurrency(ordersToPush, 6, async (o) => {
+    const rem = remoteOrdersMap.get(o.id);
+    const ref = doc(db, 'users', uid, 'orders', o.id);
+    const safeTotal = Math.max(0, Math.min(10000000, Number(o.totalAmount) || 0));
+    const safeAdvance = Math.max(0, Math.min(safeTotal, Number(o.advancePaid) || 0));
+    const safeSuits = Math.max(1, Math.min(100, Math.floor(Number(o.suitCount) || 1)));
+    const safeStatus = isValidOrderStatus(o.status) ? o.status : 'pending';
+    try {
+      if (!rem) {
+        await setDoc(ref, {
+          ownerId: uid,
+          orderNumber: Math.max(1, Math.min(10000000, Math.floor(Number(o.orderNumber) || 1))),
+          customerId: o.customerId,
+          customerName: clampStr(o.customerName, 100) || 'Customer',
+          customerPhone: clampStr(o.customerPhone, 30),
+          garmentType: clampStr(o.garmentType, 60) || 'Shalwar Kameez',
+          suitCount: safeSuits,
+          totalAmount: safeTotal,
+          advancePaid: safeAdvance,
+          status: safeStatus,
+          deliveryDate: clampStr(o.deliveryDate, 32),
+          notes: clampStr(o.notes, 1000),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(ref, {
+          garmentType: clampStr(o.garmentType, 60) || 'Shalwar Kameez',
+          suitCount: safeSuits,
+          totalAmount: safeTotal,
+          advancePaid: safeAdvance,
+          status: safeStatus,
+          deliveryDate: clampStr(o.deliveryDate, 32),
+          notes: clampStr(o.notes, 1000),
+          customerName: clampStr(o.customerName, 100) || 'Customer',
+          customerPhone: clampStr(o.customerPhone, 30),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.error('Order cloud sync skipped:', o.id, err);
+    }
+  });
+
+  // 6. Delete tombstoned customers
+  const deletedCustomerIds = Object.entries(merged.deleted?.customers || {}).filter(
+    ([id, ts]) => {
+      const rem = remoteCustomersMap.get(id);
+      return Boolean(rem && isRuleSafeId(id) && ts >= rem.updatedAtMs);
+    },
+  );
+  await runWithConcurrency(deletedCustomerIds, 6, async ([id]) => {
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'customers', id));
+    } catch {
+      // ignore single failed delete
+    }
+  });
+
+  // 7. Push daily schedule entries
+  const dailyToPush = merged.dailySchedule.filter((entry) => {
+    if (!isRuleSafeId(entry.id) || !RULE_DATE_RE.test(entry.date || '')) return false;
+    const rem = remoteDailyMap.get(entry.id);
+    if (!rem) return true;
+    return (entry.updatedAtMs || 0) > (rem.updatedAtMs || 0);
+  });
+
+  await runWithConcurrency(dailyToPush, 6, async (entry) => {
+    const rem = remoteDailyMap.get(entry.id);
+    const ref = doc(db, 'users', uid, 'dailySchedule', entry.id);
+    const safeSuits = Math.max(1, Math.min(50, Math.floor(Number(entry.suitCount) || 1)));
+    try {
+      if (!rem) {
+        await setDoc(ref, {
+          ownerId: uid,
+          date: entry.date,
+          customerName: clampStr(entry.customerName, 100) || 'Customer',
+          suitCount: safeSuits,
+          completed: Boolean(entry.completed),
+          notes: clampStr(entry.notes, 200),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(ref, {
+          date: entry.date,
+          customerName: clampStr(entry.customerName, 100) || 'Customer',
+          suitCount: safeSuits,
+          completed: Boolean(entry.completed),
+          notes: clampStr(entry.notes, 200),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.error('Daily cloud sync skipped:', entry.id, err);
+    }
+  });
+
+  // 8. Delete tombstoned daily schedule entries
+  const deletedDailyIds = Object.entries(merged.deleted?.dailySchedule || {}).filter(
+    ([id, ts]) => {
+      const rem = remoteDailyMap.get(id);
+      return Boolean(rem && isRuleSafeId(id) && ts >= rem.updatedAtMs);
+    },
+  );
+  await runWithConcurrency(deletedDailyIds, 6, async ([id]) => {
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'dailySchedule', id));
+    } catch {
+      // ignore single failed delete
+    }
+  });
+
+  // 9. Stamp lastBackupAt on cloud profile + local vault
+  await updateDoc(userRef, {
+    lastBackupAt: nowIso,
+    updatedAt: serverTimestamp(),
+  });
+
+  const finalVault: LocalVaultState = {
+    ...merged,
+    profile: {
+      ...merged.profile,
+      lastBackupAt: nowIso,
+      updatedAtMs: Date.now(),
+    },
+    lastDriveSyncAt: nowIso,
+  };
+  await commitVault(finalVault);
+
+  return {
+    status: 'synced',
+    customersCount: finalVault.customers.length,
+    ordersCount: finalVault.orders.length,
+    dailyCount: finalVault.dailySchedule.length,
+    createdNew: !remoteExists,
+  };
 }
 
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
@@ -629,7 +956,6 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
   }
 
   vault = await migrateLegacyFirestoreFromServer(user, vault, false);
-  void syncNonDestructiveOnAuth(user.uid);
 
   return hydrateProfile(vault.profile);
 }
