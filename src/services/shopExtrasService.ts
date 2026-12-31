@@ -258,3 +258,39 @@ export function formatMonthLabel(monthKey: string, lang: 'en' | 'ur'): string {
   const label = lang === 'ur' ? ur[mIdx] || mStr : en[mIdx] || mStr;
   return `${label} ${yStr}`;
 }
+
+// --- Admin-Only Personal Home Hisab (Kamaya / Kharcha) ---
+export type HomeLedgerType = 'income' | 'expense';
+
+export type HomeLedgerCategory =
+  | 'shop_earning'
+  | 'salary'
+  | 'other_income'
+  | 'food'
+  | 'grocery'
+  | 'milk_veg'
+  | 'bills'
+  | 'travel'
+  | 'medicine'
+  | 'school'
+  | 'home_other';
+
+export interface HomeLedgerEntry {
+  id: string;
+  type: HomeLedgerType;
+  title: string;
+  category: HomeLedgerCategory;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  notes: string;
+  createdAt: string;
+}
+
+export function loadHomeLedger(uid: string): HomeLedgerEntry[] {
+  return readJson<HomeLedgerEntry[]>(`etn_admin_home_ledger_v1_${uid}`, []);
+}
+
+export function saveHomeLedger(uid: string, items: HomeLedgerEntry[]): void {
+  writeJson(`etn_admin_home_ledger_v1_${uid}`, items);
+}
+

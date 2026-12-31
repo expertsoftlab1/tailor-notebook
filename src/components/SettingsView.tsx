@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   FileText,
+  Home,
   Image as ImageIcon,
   Languages,
   LogOut,
@@ -38,6 +39,7 @@ import { BagTagPrintView } from './BagTagPrintView';
 import { BillView } from './BillView';
 import { DesignPhotosView } from './DesignPhotosView';
 import { ExpensesView } from './ExpensesView';
+import { HomeHisabView } from './HomeHisabView';
 import { IncomeReportView } from './IncomeReportView';
 import { KarigarView } from './KarigarView';
 import { ManualNotificationView } from './ManualNotificationView';
@@ -109,6 +111,7 @@ export function SettingsView({
   const [billPageOpen, setBillPageOpen] = useState(false);
   const [manualNotifyOpen, setManualNotifyOpen] = useState(false);
   const [adminPageOpen, setAdminPageOpen] = useState(false);
+  const [homeHisabOpen, setHomeHisabOpen] = useState(false);
   const [extraPage, setExtraPage] = useState<
     null | 'karigar' | 'report' | 'expenses' | 'photos' | 'rates' | 'bagTag'
   >(null);
@@ -119,6 +122,7 @@ export function SettingsView({
   useBackHandler(billPageOpen, 'settings-bill', () => setBillPageOpen(false));
   useBackHandler(manualNotifyOpen, 'settings-manual-notify', () => setManualNotifyOpen(false));
   useBackHandler(adminPageOpen, 'settings-admin', () => setAdminPageOpen(false));
+  useBackHandler(homeHisabOpen, 'settings-home-hisab', () => setHomeHisabOpen(false));
   useBackHandler(Boolean(extraPage), 'settings-extra-page', () => setExtraPage(null));
   useBackHandler(editingProfile, 'settings-edit-profile', () => setEditingProfile(false));
   useBackHandler(Boolean(infoModal), 'settings-info-modal', () => setInfoModal(null));
@@ -255,6 +259,17 @@ export function SettingsView({
       <AdminPanelView
         t={t}
         onBack={() => setAdminPageOpen(false)}
+      />
+    );
+  }
+
+  if (homeHisabOpen && isAdmin) {
+    return (
+      <HomeHisabView
+        uid={profile.uid}
+        email={profile.email}
+        lang={profile.language}
+        onBack={() => setHomeHisabOpen(false)}
       />
     );
   }
@@ -624,28 +639,53 @@ export function SettingsView({
         </section>
       )}
 
-      {/* Admin Panel Entry (Strictly Admin Only) */}
+      {/* Admin Panel & Private Home Hisab Entries (Strictly Admin Only) */}
       {isAdmin && (
-        <button
-          type="button"
-          onClick={() => setAdminPageOpen(true)}
-          className="w-full bg-[#2E3A78] hover:bg-[#232d5e] rounded-3xl px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start text-white shadow-sm transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5 text-white" />
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => setAdminPageOpen(true)}
+            className="w-full bg-[#2E3A78] hover:bg-[#232d5e] rounded-3xl px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start text-white shadow-sm transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm font-bold block truncate">
+                  {t.subscription.adminPanelTitle}
+                </span>
+                <span className="text-xs text-white/80 block truncate">
+                  {t.subscription.adminPanelDesc}
+                </span>
+              </div>
             </div>
-            <div className="min-w-0">
-              <span className="text-sm font-bold block truncate">
-                {t.subscription.adminPanelTitle}
-              </span>
-              <span className="text-xs text-white/80 block truncate">
-                {t.subscription.adminPanelDesc}
-              </span>
+            <ChevronRight className="w-5 h-5 text-white/80 shrink-0 rtl:rotate-180" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHomeHisabOpen(true)}
+            className="w-full bg-[#1e4d4f] hover:bg-[#163a3c] rounded-3xl px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-start text-white shadow-sm transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <Home className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm font-bold block truncate">
+                  {isUr ? 'گھر کا روزانہ حساب (صرف ایڈمن)' : 'Ghar Ka Hisab (Admin Only)'}
+                </span>
+                <span className="text-xs text-white/80 block truncate">
+                  {isUr
+                    ? 'روزانہ کمایا، کھانا پینا اور گھر کے خرچوں کا نجی ریکارڈ'
+                    : 'Private daily income, food & household expenses'}
+                </span>
+              </div>
             </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-white/80 shrink-0 rtl:rotate-180" />
-        </button>
+            <ChevronRight className="w-5 h-5 text-white/80 shrink-0 rtl:rotate-180" />
+          </button>
+        </div>
       )}
 
       {/* Bill Page Entry */}
