@@ -209,6 +209,11 @@ export function OrdersView({
                       <span className="font-mono font-semibold text-[#2E3A78] tabular-nums">
                         Order #{order.orderNumber}
                       </span>
+                      {order.customerId?.startsWith('walkin_') && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                          Walk-in
+                        </span>
+                      )}
                       {isUrgent && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
                           <Flame className="w-3 h-3" />

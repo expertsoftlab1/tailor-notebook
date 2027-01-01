@@ -59,19 +59,33 @@ export function OrderFormModal({
   onSave,
   onCreateCustomerFirst,
 }: OrderFormModalProps) {
+  const matchedInitialCustomer = initialOrder
+    ? customers.find((c) => c.id === initialOrder.customerId) || null
+    : null;
+  const isEditingWalkIn = Boolean(initialOrder && !matchedInitialCustomer);
   const defaultCustomer =
-    customers.find((c) => c.id === initialOrder?.customerId) ||
+    matchedInitialCustomer ||
     preselectedCustomer ||
     customers[0] ||
     null;
 
   const isEditing = Boolean(initialOrder);
+  const isUr = lang === 'ur';
   const scheduleSummary = useMemo(
     () => getScheduleSummary(dailyEntries, dailyLimit),
     [dailyEntries, dailyLimit],
   );
 
+  const [customerMode, setCustomerMode] = useState<'saved' | 'manual'>(
+    isEditingWalkIn || (!isEditing && customers.length === 0) ? 'manual' : 'saved',
+  );
   const [customerId, setCustomerId] = useState(defaultCustomer?.id || '');
+  const [manualName, setManualName] = useState(
+    isEditingWalkIn ? initialOrder?.customerName || '' : '',
+  );
+  const [manualPhone, setManualPhone] = useState(
+    isEditingWalkIn ? initialOrder?.customerPhone || '' : '',
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   useBackHandler(pickerOpen, 'order-customer-picker', () => setPickerOpen(false));
@@ -151,8 +165,17 @@ export function OrderFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCustomer) {
-      setError('Please select a customer first.');
+    const useManual = customerMode === 'manual' || isEditingWalkIn;
+    if (!useManual && !selectedCustomer) {
+      setError(
+        isUr ? 'پہلے کسٹمر منتخب کریں یا غیر محفوظ کسٹمر کا نام لکھیں۔' : 'Please select a customer first.',
+      );
+      return;
+    }
+    if (useManual && !manualName.trim()) {
+      setError(
+        isUr ? 'براہِ کرم کسٹمر کا نام لکھیں۔' : 'Please enter customer name.',
+      );
       return;
     }
     setSaving(true);
@@ -166,11 +189,22 @@ export function OrderFormModal({
             }))
           : null;
 
+      const resolvedCustomerId = useManual
+        ? initialOrder?.customerId ||
+          `walkin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+        : selectedCustomer!.id;
+      const resolvedCustomerName = useManual
+        ? manualName.trim()
+        : selectedCustomer!.name;
+      const resolvedCustomerPhone = useManual
+        ? manualPhone.trim()
+        : selectedCustomer!.phone || '';
+
       await onSave(
         {
-          customerId: selectedCustomer.id,
-          customerName: selectedCustomer.name,
-          customerPhone: selectedCustomer.phone || '',
+          customerId: resolvedCustomerId,
+          customerName: resolvedCustomerName,
+          customerPhone: resolvedCustomerPhone,
           garmentType: garmentType.trim() || 'Shalwar Kameez',
           suitCount: parsedSuitCount,
           totalAmount: totalNum,
@@ -212,31 +246,83 @@ export function OrderFormModal({
           </button>
         </div>
 
-        {customers.length === 0 ? (
-          <div className="p-6 text-center space-y-4">
-            <p className="text-sm text-slate-600">
-              You need at least one customer before creating an order.
-            </p>
-            <button
-              type="button"
-              onClick={onCreateCustomerFirst}
-              className="px-5 py-2.5 rounded-xl bg-[#2E3A78] text-white text-sm font-semibold cursor-pointer"
-            >
-              {t.customers.addCustomer}
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-                {error}
-              </div>
-            )}
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+              {error}
+            </div>
+          )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-600">
                 {t.orders.customer}
               </label>
+              {!isEditing && customers.length > 0 && (
+                <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerMode('saved');
+                      setError(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      customerMode === 'saved'
+                        ? 'bg-[#2E3A78] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {isUr ? 'محفوظ کسٹمر' : 'Saved'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerMode('manual');
+                      setError(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      customerMode === 'manual'
+                        ? 'bg-[#2E3A78] text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {isUr ? 'نیا / بغیر سیو' : 'Unsaved / Walk-in'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {customerMode === 'manual' || isEditingWalkIn ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  maxLength={LIMITS.CUSTOMER_NAME}
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  placeholder={isUr ? 'کسٹمر کا نام لکھیں *' : 'Customer name *'}
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+                <input
+                  type="tel"
+                  maxLength={LIMITS.PHONE}
+                  value={manualPhone}
+                  onChange={(e) => setManualPhone(e.target.value)}
+                  placeholder={isUr ? 'فون نمبر (اختیاری)' : 'Phone (Optional)'}
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white placeholder:text-slate-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E3A78]/20 focus:border-[#2E3A78]"
+                />
+                {customers.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={onCreateCustomerFirst}
+                    className="sm:col-span-2 text-start text-[11px] font-semibold text-[#2E3A78] hover:underline cursor-pointer"
+                  >
+                    {isUr
+                      ? 'ناپ محفوظ کرنا ہو تو پہلے نیا کسٹمر بنائیں'
+                      : 'Want to save measurements too? Add customer first'}
+                  </button>
+                )}
+              </div>
+            ) : (
               <button
                 type="button"
                 disabled={Boolean(initialOrder)}
@@ -255,7 +341,8 @@ export function OrderFormModal({
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
               </button>
-            </div>
+            )}
+          </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">
@@ -470,7 +557,6 @@ export function OrderFormModal({
               {saving ? t.customers.saving : t.customers.save}
             </button>
           </form>
-        )}
       </div>
 
       {/* Searchable Customer Picker Overlay */}
