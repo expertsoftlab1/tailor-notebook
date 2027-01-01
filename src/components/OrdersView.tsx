@@ -241,8 +241,13 @@ export function OrdersView({
                     <span className="text-xs font-semibold text-slate-800">
                       {t.orders.statuses[order.status]}
                     </span>
+                    {order.createdAt && typeof order.createdAt.toDate === 'function' && (
+                      <p dir="ltr" className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                        In: {formatDDMMYYYY(order.createdAt.toDate())}
+                      </p>
+                    )}
                     {order.deliveryDate && (
-                      <p dir="ltr" className="text-xs text-slate-500 flex items-center justify-end gap-1 mt-1 tabular-nums">
+                      <p dir="ltr" className="text-xs text-slate-500 flex items-center justify-end gap-1 mt-0.5 tabular-nums">
                         <Calendar className="w-3.5 h-3.5" />
                         {formatDDMMYYYY(order.deliveryDate)}
                       </p>

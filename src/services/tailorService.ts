@@ -800,11 +800,11 @@ export async function syncUserToGoogleDrive(
     }
   });
 
-  // 5. Push orders (only if referenced customer exists on cloud; skip updating delivered cloud orders)
+  // 5. Push orders (saved customer orders + walk-in orders; skip updating delivered cloud orders)
   const ordersToPush = merged.orders.filter((o) => {
     if (!isRuleSafeId(o.id) || !isRuleSafeId(o.customerId)) return false;
     const rem = remoteOrdersMap.get(o.id);
-    if (!rem) return syncedCustomerIds.has(o.customerId);
+    if (!rem) return o.customerId.startsWith('walkin_') || syncedCustomerIds.has(o.customerId);
     if (rem.raw.status === 'delivered') return false;
     return (o.updatedAtMs || 0) > (rem.updatedAtMs || 0);
   });

@@ -440,8 +440,13 @@ service cloud.firestore {
           isVerifiedOwner(userId) &&
           isValidOrder(incoming(), userId) &&
           incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
+          incoming().updatedAt == request.time && (
+            (
+              incoming().customerId.matches('^walkin_[a-zA-Z0-9_\\-]+$') &&
+              exists(/databases/$(database)/documents/users/$(userId))
+            ) ||
+            exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId))
+          );
         allow update: if isValidId(userId) && isValidId(orderId) &&
           isVerifiedOwner(userId) &&
           isValidOrder(incoming(), userId) &&
