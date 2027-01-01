@@ -28,6 +28,12 @@ export interface Translations {
     viewAll: string;
     noOrdersYet: string;
     createFirstOrder: string;
+    profilePhoto: string;
+    chooseFromGallery: string;
+    takePhoto: string;
+    removePhoto: string;
+    cancel: string;
+    photoError: string;
   };
   customers: {
     title: string;
@@ -443,6 +449,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       viewAll: 'View all',
       noOrdersYet: 'No orders recorded yet',
       createFirstOrder: 'Create First Order',
+      profilePhoto: 'Profile Photo',
+      chooseFromGallery: 'Choose from Gallery',
+      takePhoto: 'Take Photo',
+      removePhoto: 'Remove Photo',
+      cancel: 'Cancel',
+      photoError: 'Could not save photo. Please try a smaller image.',
     },
     customers: {
       title: 'All Customers',
@@ -934,6 +946,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       viewAll: 'سب دیکھیں',
       noOrdersYet: 'ابھی کوئی آرڈر درج نہیں ہے',
       createFirstOrder: 'پہلا آرڈر بنائیں',
+      profilePhoto: 'پروفائل تصویر',
+      chooseFromGallery: 'گیلری سے منتخب کریں',
+      takePhoto: 'کیمرہ سے تصویر لیں',
+      removePhoto: 'تصویر ہٹائیں',
+      cancel: 'بند کریں',
+      photoError: 'تصویر محفوظ نہیں ہو سکی۔ براہ کرم دوسری تصویر آزمائیں۔',
     },
     customers: {
       title: 'تمام گاہک',

@@ -294,3 +294,69 @@ export function saveHomeLedger(uid: string, items: HomeLedgerEntry[]): void {
   writeJson(`etn_admin_home_ledger_v1_${uid}`, items);
 }
 
+// --- Per-User Profile Avatar (stored locally on device, zero Firestore quota) ---
+function avatarKey(uid: string): string {
+  return `etn_user_avatar_v1_${uid}`;
+}
+
+export function loadProfileAvatar(uid: string): string | null {
+  try {
+    if (!uid) return null;
+    const raw = window.localStorage.getItem(avatarKey(uid));
+    if (!raw || !raw.startsWith('data:image/')) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function saveProfileAvatar(uid: string, dataUrl: string): boolean {
+  try {
+    if (!uid || !dataUrl.startsWith('data:image/')) return false;
+    window.localStorage.setItem(avatarKey(uid), dataUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeProfileAvatar(uid: string): void {
+  try {
+    if (!uid) return;
+    window.localStorage.removeItem(avatarKey(uid));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function compressSquareAvatar(file: File, size = 256, quality = 0.8): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Not an image file'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const minSide = Math.min(img.width, img.height);
+        const sx = Math.max(0, (img.width - minSide) / 2);
+        const sy = Math.max(0, (img.height - minSide) / 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}

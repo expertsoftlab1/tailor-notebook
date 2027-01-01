@@ -1,17 +1,28 @@
-import { useState } from 'react';
+import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronRight,
   ClipboardList,
   CloudUpload,
   FilePlus2,
+  ImagePlus,
   Share2,
+  Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { Translations } from '../i18n';
 import { Customer, Order, UserProfile } from '../types';
 import { formatDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dailySchedule';
+import { useBackHandler } from '../utils/backNavigation';
+import {
+  compressSquareAvatar,
+  loadProfileAvatar,
+  removeProfileAvatar,
+  saveProfileAvatar,
+} from '../services/shopExtrasService';
 
 interface HomeViewProps {
   t: Translations;
@@ -40,6 +51,53 @@ export function HomeView({
 }: HomeViewProps) {
   const [syncing, setSyncing] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() =>
+    loadProfileAvatar(profile.uid),
+  );
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setAvatarUrl(loadProfileAvatar(profile.uid));
+    setAvatarError('');
+  }, [profile.uid]);
+
+  useBackHandler(avatarModalOpen, 'home-avatar-modal', () => {
+    setAvatarModalOpen(false);
+    setAvatarError('');
+  });
+
+  const handleAvatarFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarBusy(true);
+    setAvatarError('');
+    try {
+      const compressed = await compressSquareAvatar(file, 256, 0.8);
+      const ok = saveProfileAvatar(profile.uid, compressed);
+      if (!ok) {
+        setAvatarError(t.home.photoError);
+        return;
+      }
+      setAvatarUrl(compressed);
+      setAvatarModalOpen(false);
+    } catch {
+      setAvatarError(t.home.photoError);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    removeProfileAvatar(profile.uid);
+    setAvatarUrl(null);
+    setAvatarError('');
+    setAvatarModalOpen(false);
+  };
 
   const now = new Date();
   const thisMonthCustomers = customers.filter((c) => {
@@ -98,14 +156,52 @@ export function HomeView({
 
   return (
     <div className="space-y-6">
+      {/* Hidden photo pickers */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAvatarFile}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="user"
+        className="hidden"
+        onChange={handleAvatarFile}
+      />
+
       {/* Welcome & Cloud Status Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-13 h-13 rounded-full bg-[#2E3A78] text-white font-display font-bold text-lg flex items-center justify-center shrink-0">
-                {initials}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAvatarError('');
+                  setAvatarModalOpen(true);
+                }}
+                aria-label={t.home.profilePhoto}
+                className="relative w-14 h-14 rounded-full shrink-0 group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2E3A78] focus:ring-offset-2"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={profile.displayName || t.home.profilePhoto}
+                    className="w-14 h-14 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#2E3A78] text-white font-display font-bold text-lg flex items-center justify-center">
+                    {initials}
+                  </div>
+                )}
+                <span className="absolute -bottom-0.5 end-0 w-5 h-5 rounded-full bg-white border border-slate-200 shadow-xs text-[#2E3A78] flex items-center justify-center group-hover:bg-sky-50 transition-colors">
+                  <Camera className="w-3 h-3" />
+                </span>
+              </button>
               <div className="min-w-0">
                 <p className="text-xs font-medium text-slate-500">{t.home.welcome}</p>
                 <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-snug">
@@ -321,6 +417,96 @@ export function HomeView({
           </div>
         )}
       </section>
+
+      {/* Profile Photo Modal */}
+      {avatarModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => {
+            setAvatarModalOpen(false);
+            setAvatarError('');
+          }}
+        >
+          <div
+            className="w-full max-w-xs bg-white rounded-2xl border border-slate-200 shadow-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                {t.home.profilePhoto}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setAvatarModalOpen(false);
+                  setAvatarError('');
+                }}
+                aria-label={t.home.cancel}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-2 py-2">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={profile.displayName || t.home.profilePhoto}
+                  className="w-24 h-24 rounded-full object-cover border-2 border-slate-200 shadow-xs"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-full bg-[#2E3A78] text-white font-display font-bold text-3xl flex items-center justify-center shadow-xs">
+                  {initials}
+                </div>
+              )}
+              <p className="text-xs font-medium text-slate-500 truncate max-w-full">
+                {profile.displayName || profile.email}
+              </p>
+            </div>
+
+            {avatarError && (
+              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-center">
+                {avatarError}
+              </p>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => galleryInputRef.current?.click()}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-[#2E3A78] hover:bg-[#232d5e] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <ImagePlus className="w-4 h-4" />
+                {avatarBusy ? '...' : t.home.chooseFromGallery}
+              </button>
+
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => cameraInputRef.current?.click()}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2E3A78] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Camera className="w-4 h-4" />
+                {t.home.takePhoto}
+              </button>
+
+              {avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={handleRemoveAvatar}
+                  className="w-full min-h-[42px] px-4 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {t.home.removePhoto}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
